@@ -1,0 +1,17 @@
+[package]
+name = "dns-resolver"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "SANAD-DNS Upstream Resolver and Router"
+
+[dependencies]
+dns-protocol = { path = "../dns-protocol" }
+
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+hickory-resolver = { workspace = true }
+hickory-dns = { workspace = true }

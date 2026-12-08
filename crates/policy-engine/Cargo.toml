@@ -1,0 +1,16 @@
+[package]
+name = "policy-engine"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "SANAD-DNS Policy Engine (Per-client filtering, Parental Control)"
+
+[dependencies]
+filter-index = { path = "../filter-index" }
+
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+arc-swap = { workspace = true }

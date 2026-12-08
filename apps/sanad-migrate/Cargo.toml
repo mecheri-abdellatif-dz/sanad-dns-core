@@ -1,0 +1,23 @@
+[package]
+name = "sanad-migrate"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "AdGuard Home to SANAD-DNS Migration Utility"
+
+[[bin]]
+name = "sanad-migrate"
+path = "src/main.rs"
+
+[dependencies]
+config-engine = { path = "../../crates/config-engine" }
+filter-parser = { path = "../../crates/filter-parser" }
+
+tokio = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }

@@ -1,0 +1,16 @@
+[package]
+name = "dns-protocol"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "SANAD-DNS Protocol Layer (UDP, TCP, DoH, DoT, DoQ)"
+
+[dependencies]
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+hickory-dns = { workspace = true }
+hickory-proto = { workspace = true }
+rustls = { workspace = true }

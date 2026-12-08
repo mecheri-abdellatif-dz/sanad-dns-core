@@ -1,0 +1,20 @@
+[package]
+name = "management-api"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "SANAD-DNS Management REST API (Axum)"
+
+[dependencies]
+dns-engine = { path = "../dns-engine" }
+config-engine = { path = "../config-engine" }
+query-logger = { path = "../query-logger" }
+
+tokio = { workspace = true }
+anyhow = { workspace = true }
+axum = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }

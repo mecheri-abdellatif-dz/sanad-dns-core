@@ -1,0 +1,16 @@
+[package]
+name = "filter-index"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "SANAD-DNS Filter Index (FST, Trie, Binary Fuse)"
+
+[dependencies]
+filter-parser = { path = "../filter-parser" }
+
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+arc-swap = { workspace = true }

@@ -1,0 +1,22 @@
+[package]
+name = "sanad-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "SANAD-DNS Administration CLI"
+
+[[bin]]
+name = "sanad-cli"
+path = "src/main.rs"
+
+[dependencies]
+dns-protocol = { path = "../../crates/dns-protocol" }
+config-engine = { path = "../../crates/config-engine" }
+
+tokio = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

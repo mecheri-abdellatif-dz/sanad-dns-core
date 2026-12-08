@@ -1,0 +1,17 @@
+[package]
+name = "dns-cache"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "SANAD-DNS TTL-aware Concurrent Cache"
+
+[dependencies]
+dns-protocol = { path = "../dns-protocol" }
+
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+quick_cache = { workspace = true }
+arc-swap = { workspace = true }

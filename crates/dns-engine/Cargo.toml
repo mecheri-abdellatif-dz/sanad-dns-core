@@ -1,0 +1,18 @@
+[package]
+name = "dns-engine"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "SANAD-DNS Core DNS Engine"
+
+[dependencies]
+dns-protocol = { path = "../dns-protocol" }
+dns-resolver = { path = "../dns-resolver" }
+dns-cache = { path = "../dns-cache" }
+policy-engine = { path = "../policy-engine" }
+
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
