@@ -1,5 +1,7 @@
 # Rust
 /target/
+/.tools/
+/.cargo-home/
 **/*.rs.bk
 *.pdb
 

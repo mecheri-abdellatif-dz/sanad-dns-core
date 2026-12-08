@@ -33,7 +33,13 @@ panic = "abort"
 strip = "symbols"
 
 [profile.dev]
-opt-level = 1
+opt-level = 0
+debug = 0
+incremental = false
+
+[profile.test]
+opt-level = 0
+debug = 0
 
 [workspace.dependencies]
 tokio = { version = "1", features = ["full"] }
@@ -52,3 +58,4 @@ axum = "0.7"
 clap = { version = "4", features = ["derive"] }
 arc-swap = "1"
 quick_cache = "0.7"
+parking_lot = "0.12"

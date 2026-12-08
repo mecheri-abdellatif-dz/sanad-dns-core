@@ -1,0 +1,11 @@
+[source.crates-io]
+replace-with = "local-mirror"
+
+[source.local-mirror]
+registry = "sparse+http://127.0.0.1:4873/index/"
+
+[net]
+retry = 1
+
+[build]
+jobs = 4

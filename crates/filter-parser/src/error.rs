@@ -10,4 +10,8 @@ pub enum ParserError {
     UnsupportedType(String),
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("Regex error: {0}")]
+    Regex(#[from] regex::Error),
+    #[error("UTF-8 error: {0}")]
+    Utf8(#[from] std::str::Utf8Error),
 }

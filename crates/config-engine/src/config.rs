@@ -1,14 +1,803 @@
-//! SANAD-DNS Configuration
+//! SANAD-DNS Configuration Models
+//!
+//! Compatible with AdGuardHome.yaml format for seamless migration.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
 
+/// Main SANAD-DNS configuration structure
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SanadConfig {
-    // TODO: Add configuration fields
+    #[serde(default)]
+    pub dns: DnsConfig,
+    #[serde(default)]
+    pub filtering: FilteringConfig,
+    #[serde(default)]
+    pub query_log: QueryLogConfig,
+    #[serde(default)]
+    pub statistics: StatisticsConfig,
+    #[serde(default)]
+    pub clients: Vec<ClientConfig>,
+    #[serde(default)]
+    pub blocked_services: Vec<BlockedServiceConfig>,
+    #[serde(default)]
+    pub safe_search: SafeSearchConfig,
+    #[serde(default)]
+    pub parental_control: ParentalControlConfig,
+    #[serde(default)]
+    pub dhcp: DhcpConfig,
+    #[serde(default)]
+    pub tls: TlsConfig,
+    #[serde(default)]
+    pub http: HttpConfig,
+    #[serde(default)]
+    pub http3: Http3Config,
 }
 
 impl Default for SanadConfig {
     fn default() -> Self {
-        Self {}
+        Self {
+            dns: DnsConfig::default(),
+            filtering: FilteringConfig::default(),
+            query_log: QueryLogConfig::default(),
+            statistics: StatisticsConfig::default(),
+            clients: Vec::new(),
+            blocked_services: Vec::new(),
+            safe_search: SafeSearchConfig::default(),
+            parental_control: ParentalControlConfig::default(),
+            dhcp: DhcpConfig::default(),
+            tls: TlsConfig::default(),
+            http: HttpConfig::default(),
+            http3: Http3Config::default(),
+        }
+    }
+}
+
+/// DNS Server Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DnsConfig {
+    pub listen_address: String,
+    pub port: u16,
+    #[serde(default)]
+    pub upstream_servers: Vec<UpstreamConfig>,
+    #[serde(default = "default_upstream_selection")]
+    pub upstream_selection: UpstreamSelection,
+    #[serde(default = "default_cache_size_mb")]
+    pub cache_size_mb: u64,
+    #[serde(default)]
+    pub cache_enabled: bool,
+    #[serde(default)]
+    pub enable_dnssec: bool,
+    #[serde(default)]
+    pub dnssec_validation_mode: DnssecValidationMode,
+    #[serde(default)]
+    pub enable_doh: bool,
+    #[serde(default)]
+    pub enable_dot: bool,
+    #[serde(default)]
+    pub enable_doq: bool,
+    #[serde(default)]
+    pub enable_dnscrypt: bool,
+    #[serde(default)]
+    pub ratelimit: Option<RateLimitConfig>,
+    #[serde(default)]
+    pub rebinding_protection: bool,
+    #[serde(default)]
+    pub allowed_clients: Vec<String>,
+    #[serde(default)]
+    pub disallowed_clients: Vec<String>,
+}
+
+fn default_upstream_selection() -> UpstreamSelection {
+    UpstreamSelection::Parallel
+}
+
+fn default_cache_size_mb() -> u64 {
+    64
+}
+
+impl Default for DnsConfig {
+    fn default() -> Self {
+        Self {
+            listen_address: "0.0.0.0".to_string(),
+            port: 53,
+            upstream_servers: vec![
+                UpstreamConfig::new("8.8.8.8"),
+                UpstreamConfig::new("8.8.4.4"),
+                UpstreamConfig::new("1.1.1.1"),
+                UpstreamConfig::new("1.0.0.1"),
+            ],
+            upstream_selection: UpstreamSelection::Parallel,
+            cache_size_mb: 64,
+            cache_enabled: true,
+            enable_dnssec: false,
+            dnssec_validation_mode: DnssecValidationMode::None,
+            enable_doh: true,
+            enable_dot: true,
+            enable_doq: true,
+            enable_dnscrypt: false,
+            ratelimit: None,
+            rebinding_protection: true,
+            allowed_clients: Vec::new(),
+            disallowed_clients: Vec::new(),
+        }
+    }
+}
+
+/// Upstream DNS Server Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpstreamConfig {
+    pub address: String,
+    #[serde(default = "default_protocol")]
+    pub protocol: UpstreamProtocol,
+    #[serde(default = "default_weight")]
+    pub weight: u32,
+    #[serde(default)]
+    pub tls_config: Option<TlsClientConfig>,
+    #[serde(default)]
+    pub http_config: Option<HttpUpstreamConfig>,
+    #[serde(default)]
+    pub bootstrap: Vec<IpAddr>,
+}
+
+fn default_protocol() -> UpstreamProtocol {
+    UpstreamProtocol::Udp
+}
+
+fn default_weight() -> u32 {
+    1
+}
+
+impl UpstreamConfig {
+    pub fn new(address: impl Into<String>) -> Self {
+        Self {
+            address: address.into(),
+            protocol: UpstreamProtocol::Udp,
+            weight: 1,
+            tls_config: None,
+            http_config: None,
+            bootstrap: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum UpstreamProtocol {
+    Udp,
+    Tcp,
+    Tls,
+    Https,
+    Quic,
+    Dnscrypt,
+}
+
+impl std::fmt::Display for UpstreamProtocol {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            UpstreamProtocol::Udp => write!(f, "udp"),
+            UpstreamProtocol::Tcp => write!(f, "tcp"),
+            UpstreamProtocol::Tls => write!(f, "tls"),
+            UpstreamProtocol::Https => write!(f, "https"),
+            UpstreamProtocol::Quic => write!(f, "quic"),
+            UpstreamProtocol::Dnscrypt => write!(f, "dnscrypt"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TlsClientConfig {
+    #[serde(default)]
+    pub verify_hostname: bool,
+    #[serde(default)]
+    pub ca_file: Option<String>,
+    #[serde(default)]
+    pub cert_file: Option<String>,
+    #[serde(default)]
+    pub key_file: Option<String>,
+    #[serde(default = "default_tls_version")]
+    pub min_version: String,
+}
+
+fn default_tls_version() -> String {
+    "1.3".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HttpUpstreamConfig {
+    pub url: String,
+    #[serde(default)]
+    pub headers: HashMap<String, String>,
+    #[serde(default = "default_http_timeout")]
+    pub timeout_secs: u64,
+}
+
+fn default_http_timeout() -> u64 {
+    10
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum UpstreamSelection {
+    #[default]
+    Parallel,
+    Fastest,
+    Random,
+    Ordered,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum DnssecValidationMode {
+    #[default]
+    None,
+    Validate,
+    ValidateStrict,
+}
+
+/// Filtering Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilteringConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_true")]
+    pub protection: bool,
+    #[serde(default)]
+    pub parental_control: ParentalControlFilterConfig,
+    #[serde(default)]
+    pub safe_search: SafeSearchFilterConfig,
+    #[serde(default = "default_blocked_response_ttl")]
+    pub blocked_response_ttl: u32,
+    #[serde(default)]
+    pub custom_rules: Vec<FilterRuleConfig>,
+    #[serde(default)]
+    pub filter_lists: Vec<FilterListConfig>,
+    #[serde(default)]
+    pub allow_lists: Vec<FilterListConfig>,
+    #[serde(default)]
+    pub rewrite_rules: Vec<RewriteRuleConfig>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_blocked_response_ttl() -> u32 {
+    10
+}
+
+impl Default for FilteringConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            protection: true,
+            parental_control: ParentalControlFilterConfig::default(),
+            safe_search: SafeSearchFilterConfig::default(),
+            blocked_response_ttl: 10,
+            custom_rules: Vec::new(),
+            filter_lists: Vec::new(),
+            allow_lists: Vec::new(),
+            rewrite_rules: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilterRuleConfig {
+    pub rule_type: FilterRuleType,
+    pub pattern: String,
+    pub action: FilterAction,
+    #[serde(default)]
+    pub comment: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FilterRuleType {
+    Domain,
+    Url,
+    Hosts,
+    Cosmetic,
+    Regex,
+    Wildcard,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FilterAction {
+    Block,
+    Allow,
+    Redirect,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilterListConfig {
+    pub name: String,
+    pub url: Option<String>,
+    pub path: Option<String>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub update_interval_hours: u32,
+    #[serde(default)]
+    pub format: FilterListFormat,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum FilterListFormat {
+    #[default]
+    AdGuard,
+    Hosts,
+    Domain,
+    Regex,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RewriteRuleConfig {
+    pub domain: String,
+    pub answer: String,
+    #[serde(default)]
+    pub comment: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParentalControlFilterConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub safe_search: bool,
+    #[serde(default)]
+    pub blocked_categories: Vec<String>,
+}
+
+impl Default for ParentalControlFilterConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            safe_search: false,
+            blocked_categories: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SafeSearchFilterConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub enforce_google: bool,
+    #[serde(default)]
+    pub enforce_bing: bool,
+    #[serde(default)]
+    pub enforce_youtube: bool,
+    #[serde(default)]
+    pub enforce_duckduckgo: bool,
+}
+
+impl Default for SafeSearchFilterConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            enforce_google: false,
+            enforce_bing: false,
+            enforce_youtube: false,
+            enforce_duckduckgo: false,
+        }
+    }
+}
+
+/// Query Logging Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueryLogConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default = "default_retention_days")]
+    pub retention_days: u32,
+    #[serde(default = "default_max_size_mb")]
+    pub max_size_mb: u64,
+    #[serde(default)]
+    pub anonymize_clients: bool,
+    #[serde(default)]
+    pub log_blocked: bool,
+    #[serde(default)]
+    pub log_allowed: bool,
+    #[serde(default)]
+    pub log_cached: bool,
+}
+
+fn default_retention_days() -> u32 {
+    30
+}
+
+fn default_max_size_mb() -> u64 {
+    100
+}
+
+impl Default for QueryLogConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            path: "/var/log/sanad-dns/query.log".to_string(),
+            retention_days: 30,
+            max_size_mb: 100,
+            anonymize_clients: false,
+            log_blocked: true,
+            log_allowed: true,
+            log_cached: true,
+        }
+    }
+}
+
+/// Statistics Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatisticsConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default = "default_retention_days")]
+    pub retention_days: u32,
+    #[serde(default = "default_interval_secs")]
+    pub interval_secs: u64,
+}
+
+fn default_interval_secs() -> u64 {
+    60
+}
+
+impl Default for StatisticsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            path: "/var/lib/sanad-dns/statistics".to_string(),
+            retention_days: 365,
+            interval_secs: 60,
+        }
+    }
+}
+
+/// Client Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientConfig {
+    pub name: String,
+    #[serde(default)]
+    pub ids: Vec<ClientIdentifier>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub policy: ClientPolicyConfig,
+    #[serde(default)]
+    pub schedule: Option<ScheduleConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientIdentifier {
+    pub identifier_type: ClientIdentifierType,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ClientIdentifierType {
+    Ip,
+    Ipv6,
+    Mac,
+    Dhcp,
+    ClientId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientPolicyConfig {
+    #[serde(default)]
+    pub use_global: bool,
+    #[serde(default)]
+    pub filtering: bool,
+    #[serde(default)]
+    pub parental_control: bool,
+    #[serde(default)]
+    pub safe_search: bool,
+    #[serde(default)]
+    pub blocked_services: Vec<String>,
+    #[serde(default)]
+    pub allowed_domains: Vec<String>,
+    #[serde(default)]
+    pub blocked_domains: Vec<String>,
+    #[serde(default)]
+    pub upstream_servers: Vec<String>,
+}
+
+impl Default for ClientPolicyConfig {
+    fn default() -> Self {
+        Self {
+            use_global: true,
+            filtering: true,
+            parental_control: false,
+            safe_search: false,
+            blocked_services: Vec::new(),
+            allowed_domains: Vec::new(),
+            blocked_domains: Vec::new(),
+            upstream_servers: Vec::new(),
+        }
+    }
+}
+
+/// Blocked Service Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockedServiceConfig {
+    pub name: String,
+    #[serde(default)]
+    pub domains: Vec<String>,
+    #[serde(default)]
+    pub enabled: bool,
+}
+
+impl Default for BlockedServiceConfig {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            domains: Vec::new(),
+            enabled: true,
+        }
+    }
+}
+
+/// Safe Search Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SafeSearchConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub enforce_google: bool,
+    #[serde(default)]
+    pub enforce_bing: bool,
+    #[serde(default)]
+    pub enforce_youtube: bool,
+    #[serde(default)]
+    pub enforce_duckduckgo: bool,
+    #[serde(default)]
+    pub enforce_yandex: bool,
+    #[serde(default)]
+    pub custom_domains: HashMap<String, String>,
+}
+
+impl Default for SafeSearchConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            enforce_google: false,
+            enforce_bing: false,
+            enforce_youtube: false,
+            enforce_duckduckgo: false,
+            enforce_yandex: false,
+            custom_domains: HashMap::new(),
+        }
+    }
+}
+
+/// Parental Control Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParentalControlConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub safe_search: bool,
+    #[serde(default)]
+    pub blocked_categories: Vec<String>,
+    #[serde(default)]
+    pub allowed_categories: Vec<String>,
+    #[serde(default)]
+    pub schedules: Vec<ScheduleConfig>,
+}
+
+impl Default for ParentalControlConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            safe_search: false,
+            blocked_categories: Vec::new(),
+            allowed_categories: Vec::new(),
+            schedules: Vec::new(),
+        }
+    }
+}
+
+/// Schedule Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleConfig {
+    pub name: String,
+    #[serde(default)]
+    pub days: Vec<String>,
+    #[serde(default)]
+    pub start_time: String,
+    #[serde(default)]
+    pub end_time: String,
+    #[serde(default)]
+    pub timezone: String,
+}
+
+impl Default for ScheduleConfig {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            days: Vec::new(),
+            start_time: "00:00".to_string(),
+            end_time: "23:59".to_string(),
+            timezone: "UTC".to_string(),
+        }
+    }
+}
+
+/// DHCP Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DhcpConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub interface: String,
+    #[serde(default)]
+    pub start_ip: Option<IpAddr>,
+    #[serde(default)]
+    pub end_ip: Option<IpAddr>,
+    #[serde(default)]
+    pub lease_time_secs: u32,
+    #[serde(default)]
+    pub dns_servers: Vec<IpAddr>,
+    #[serde(default)]
+    pub gateway: Option<IpAddr>,
+    #[serde(default)]
+    pub domain: Option<String>,
+}
+
+impl Default for DhcpConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            interface: String::new(),
+            start_ip: None,
+            end_ip: None,
+            lease_time_secs: 86400,
+            dns_servers: Vec::new(),
+            gateway: None,
+            domain: None,
+        }
+    }
+}
+
+/// TLS Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TlsConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub certificate_path: Option<String>,
+    #[serde(default)]
+    pub private_key_path: Option<String>,
+    #[serde(default = "default_tls_version")]
+    pub min_version: String,
+    #[serde(default)]
+    pub cipher_suites: Vec<String>,
+    #[serde(default)]
+    pub client_auth: bool,
+    #[serde(default)]
+    pub client_ca_path: Option<String>,
+}
+
+impl Default for TlsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            certificate_path: None,
+            private_key_path: None,
+            min_version: "1.3".to_string(),
+            cipher_suites: Vec::new(),
+            client_auth: false,
+            client_ca_path: None,
+        }
+    }
+}
+
+/// HTTP Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HttpConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub listen_address: String,
+    #[serde(default)]
+    pub port: u16,
+    #[serde(default)]
+    pub tls_config: Option<TlsConfig>,
+    #[serde(default)]
+    pub cors_enabled: bool,
+    #[serde(default)]
+    pub cors_origins: Vec<String>,
+}
+
+impl Default for HttpConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            listen_address: "0.0.0.0".to_string(),
+            port: 8080,
+            tls_config: None,
+            cors_enabled: true,
+            cors_origins: vec!["*".to_string()],
+        }
+    }
+}
+
+/// HTTP/3 Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Http3Config {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub port: u16,
+}
+
+impl Default for Http3Config {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            port: 443,
+        }
+    }
+}
+
+/// Rate Limit Configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RateLimitConfig {
+    #[serde(default = "default_queries_per_sec")]
+    pub queries_per_sec: u32,
+    #[serde(default = "default_burst")]
+    pub burst: u32,
+    #[serde(default)]
+    pub per_client: bool,
+}
+
+fn default_queries_per_sec() -> u32 {
+    1000
+}
+
+fn default_burst() -> u32 {
+    2000
+}
+
+impl Default for RateLimitConfig {
+    fn default() -> Self {
+        Self {
+            queries_per_sec: 1000,
+            burst: 2000,
+            per_client: true,
+        }
     }
 }

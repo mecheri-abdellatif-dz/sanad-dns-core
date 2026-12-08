@@ -5,12 +5,18 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "SANAD-DNS Filter Index (FST, Trie, Binary Fuse)"
+description = "SANAD-DNS Filter Index (FST, reversed-label trie, Binary Fuse, regex automata)"
 
 [dependencies]
 filter-parser = { path = "../filter-parser" }
-
-tokio = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
 arc-swap = { workspace = true }
+serde = { workspace = true }
+parking_lot = { workspace = true }
+fst = "0.4"
+regex = "1"
+xorf = { version = "0.13", features = ["serde"] }
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+bincode = "1.3"
+
