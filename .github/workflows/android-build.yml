@@ -41,16 +41,24 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
-      # ===== Setup Android SDK (new API) =====
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platforms;android-${{ env.ANDROID_SDK_VERSION }}
-            build-tools;${{ env.ANDROID_BUILD_TOOLS_VERSION }}
-            ndk;${{ env.ANDROID_NDK_VERSION }}
-            cmake;3.22.1
-          accept-android-sdk-licenses: true
+      # ===== Setup Android SDK (manual via sdkmanager) =====
+      - name: Setup Android SDK and NDK
+        run: |
+          # Accept licenses
+          yes | sudo /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          
+          # Install platform, build-tools, NDK, CMake
+          sudo /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager \
+            "platforms;android-${{ env.ANDROID_SDK_VERSION }}" \
+            "build-tools;${{ env.ANDROID_BUILD_TOOLS_VERSION }}" \
+            "ndk;${{ env.ANDROID_NDK_VERSION }}" \
+            "cmake;3.22.1"
+          
+          # Verify installations
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls -la $ANDROID_HOME/platforms/
+          ls -la $ANDROID_HOME/ndk/
+          ls -la $ANDROID_HOME/build-tools/
 
       # ===== Setup Rust =====
       - name: Setup Rust toolchain
@@ -222,12 +230,11 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platforms;android-${{ env.ANDROID_SDK_VERSION }}
-            build-tools;${{ env.ANDROID_BUILD_TOOLS_VERSION }}
-          accept-android-sdk-licenses: true
+        run: |
+          yes | sudo /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          sudo /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager \
+            "platforms;android-${{ env.ANDROID_SDK_VERSION }}" \
+            "build-tools;${{ env.ANDROID_BUILD_TOOLS_VERSION }}"
 
       - name: Run Lint
         working-directory: ./android
