@@ -1,0 +1,49 @@
+[package]
+name = "sanad-mcp"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "SANAD-DNS Internal MCP Server (Model Context Protocol)"
+
+[lib]
+name = "sanad_mcp"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+anyhow = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "sync", "fs", "io-util"] }
+tracing = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+uuid = { version = "1", features = ["v4", "serde"] }
+ring = { version = "0.17", features = ["std"] }
+zeroize = { workspace = true }
+subtle = { workspace = true }
+config-engine = { path = "../config-engine" }
+dns-engine = { path = "../dns-engine" }
+dns-cache = { path = "../dns-cache" }
+filter-index = { path = "../filter-index" }
+policy-engine = { path = "../policy-engine" }
+query-logger = { path = "../query-logger" }
+sanad-android = { path = "../sanad-android" }
+
+[profile.release]
+lto = true
+opt-level = "z"
+panic = "abort"
+strip = true
+codegen-units = 1
+
+[target.aarch64-linux-android]
+linker = "aarch64-linux-android-clang"
+
+[target.armv7-linux-androideabi]
+linker = "armv7a-linux-androideabi-clang"
+
+[target.x86_64-linux-android]
+linker = "x86_64-linux-android-clang"
+
+[target.i686-linux-android]
+linker = "i686-linux-android-clang"

@@ -15,6 +15,7 @@ members = [
     "crates/policy-engine",
     "crates/query-logger",
     "crates/sanad-android",
+    "crates/sanad-mcp",
 ]
 
 [workspace.package]

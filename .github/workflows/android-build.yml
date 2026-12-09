@@ -22,6 +22,9 @@ jobs:
     name: Build Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ./sanad-dns
 
     steps:
       # ===== Checkout =====
@@ -38,13 +41,16 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
-      # ===== Setup Android SDK =====
+      # ===== Setup Android SDK (new API) =====
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          api-level: ${{ env.ANDROID_SDK_VERSION }}
-          ndk-version: ${{ env.ANDROID_NDK_VERSION }}
-          build-tools-version: ${{ env.ANDROID_BUILD_TOOLS_VERSION }}
+          packages: |
+            platforms;android-${{ env.ANDROID_SDK_VERSION }}
+            build-tools;${{ env.ANDROID_BUILD_TOOLS_VERSION }}
+            ndk;${{ env.ANDROID_NDK_VERSION }}
+            cmake;3.22.1
+          accept-android-sdk-licenses: true
 
       # ===== Setup Rust =====
       - name: Setup Rust toolchain
@@ -64,8 +70,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            sanad-dns/target
-            sanad-dns/.tools/cargo
+            target
+            .tools/cargo
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
@@ -74,50 +80,46 @@ jobs:
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
 
-      # ===== Build Rust for all Android ABIs =====
+      # ===== Build Rust library for all Android ABIs =====
       - name: Build Rust library (arm64-v8a)
-        working-directory: ./sanad-dns/crates/sanad-android
+        working-directory: ./crates/sanad-android
         run: |
           cargo ndk \
             --target aarch64-linux-android \
             --platform 24 \
             --build \
-            --release \
-            -- -Z build-std=std,panic_abort -Z build-std-features=panic_immediate_abort
+            --release
 
       - name: Build Rust library (armeabi-v7a)
-        working-directory: ./sanad-dns/crates/sanad-android
+        working-directory: ./crates/sanad-android
         run: |
           cargo ndk \
             --target armv7-linux-androideabi \
             --platform 24 \
             --build \
-            --release \
-            -- -Z build-std=std,panic_abort -Z build-std-features=panic_immediate_abort
+            --release
 
       - name: Build Rust library (x86_64)
-        working-directory: ./sanad-dns/crates/sanad-android
+        working-directory: ./crates/sanad-android
         run: |
           cargo ndk \
             --target x86_64-linux-android \
             --platform 24 \
             --build \
-            --release \
-            -- -Z build-std=std,panic_abort -Z build-std-features=panic_immediate_abort
+            --release
 
       - name: Build Rust library (x86)
-        working-directory: ./sanad-dns/crates/sanad-android
+        working-directory: ./crates/sanad-android
         run: |
           cargo ndk \
             --target i686-linux-android \
             --platform 24 \
             --build \
-            --release \
-            -- -Z build-std=std,panic_abort -Z build-std-features=panic_immediate_abort
+            --release
 
       # ===== Copy .so files to jniLibs =====
       - name: Copy native libraries to jniLibs
-        working-directory: ./sanad-dns/crates/sanad-android
+        working-directory: ./crates/sanad-android
         run: |
           mkdir -p ../../android/app/src/main/jniLibs/arm64-v8a
           mkdir -p ../../android/app/src/main/jniLibs/armeabi-v7a
@@ -134,15 +136,15 @@ jobs:
 
       # ===== Build Android APK =====
       - name: Make gradlew executable
-        working-directory: ./sanad-dns/android
+        working-directory: ./android
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        working-directory: ./sanad-dns/android
+        working-directory: ./android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Build Release APK (unsigned)
-        working-directory: ./sanad-dns/android
+        working-directory: ./android
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       # ===== Upload Artifacts =====
@@ -177,6 +179,9 @@ jobs:
     name: Rust Unit Tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ./sanad-dns
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -192,11 +197,10 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            sanad-dns/target
+            target
           key: ${{ runner.os }}-cargo-test-${{ hashFiles('sanad-dns/Cargo.lock') }}
 
       - name: Run Rust tests
-        working-directory: ./sanad-dns
         run: cargo test --workspace --lib
 
   # ===== Android lint/check =====
@@ -204,6 +208,9 @@ jobs:
     name: Android Lint
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ./sanad-dns
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -217,10 +224,13 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          api-level: ${{ env.ANDROID_SDK_VERSION }}
+          packages: |
+            platforms;android-${{ env.ANDROID_SDK_VERSION }}
+            build-tools;${{ env.ANDROID_BUILD_TOOLS_VERSION }}
+          accept-android-sdk-licenses: true
 
       - name: Run Lint
-        working-directory: ./sanad-dns/android
+        working-directory: ./android
         run: ./gradlew lintDebug --no-daemon
 
       - name: Upload Lint Report
