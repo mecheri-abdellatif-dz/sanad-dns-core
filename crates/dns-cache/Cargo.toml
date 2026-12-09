@@ -15,3 +15,7 @@ anyhow = { workspace = true }
 tracing = { workspace = true }
 quick_cache = { workspace = true }
 arc-swap = { workspace = true }
+dashmap = "6.1"
+hickory-proto = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+parking_lot = { workspace = true }

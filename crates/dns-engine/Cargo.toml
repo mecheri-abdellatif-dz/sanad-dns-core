@@ -8,11 +8,17 @@ repository.workspace = true
 description = "SANAD-DNS Core DNS Engine"
 
 [dependencies]
-dns-protocol = { path = "../dns-protocol" }
-dns-resolver = { path = "../dns-resolver" }
-dns-cache = { path = "../dns-cache" }
-policy-engine = { path = "../policy-engine" }
-
-tokio = { workspace = true }
 anyhow = { workspace = true }
+tokio = { workspace = true }
 tracing = { workspace = true }
+hickory-proto = { workspace = true }
+dns-cache = { path = "../dns-cache" }
+dns-resolver = { path = "../dns-resolver" }
+filter-index = { path = "../filter-index" }
+filter-parser = { path = "../filter-parser" }
+config-engine = { path = "../config-engine" }
+policy-engine = { path = "../policy-engine" }
+query-logger = { path = "../query-logger" }
+arc-swap = { workspace = true }
+parking_lot = { workspace = true }
+serde = { workspace = true, features = ["derive"] }

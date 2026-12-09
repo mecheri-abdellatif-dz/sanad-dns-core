@@ -5,12 +5,24 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "SANAD-DNS Protocol Layer (UDP, TCP, DoH, DoT, DoQ)"
+description = "SANAD-DNS Protocol Handling (UDP, TCP, DoH, DoT, DoQ)"
 
 [dependencies]
-tokio = { workspace = true }
 anyhow = { workspace = true }
+tokio = { workspace = true }
 tracing = { workspace = true }
-hickory-dns = { workspace = true }
-hickory-proto = { workspace = true }
 rustls = { workspace = true }
+rustls-pki-types = { workspace = true }
+hickory-proto = { workspace = true }
+hickory-net = { workspace = true }
+webpki-roots = { workspace = true }
+bytes = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+http = { workspace = true }
+http-body = { workspace = true }
+http-body-util = { workspace = true }
+tokio-rustls = { workspace = true }
+tokio-util = { workspace = true }
+quinn = { workspace = true }
+pki-types = "1"

@@ -5,5 +5,5 @@
 pub mod cache;
 pub mod ttl;
 
-pub use cache::DnsCache;
-pub use ttl::TtlEntry;
+pub use cache::{DnsCache, DnsCacheKey, DnsCacheEntry, CachedRecord, TtlPolicy, CacheStatsSnapshot, CacheSizeInfo};
+pub use ttl::{TtlEntry, TtlPolicy, TtlManager, TtlStatsSnapshot};

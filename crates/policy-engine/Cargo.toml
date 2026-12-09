@@ -5,12 +5,13 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "SANAD-DNS Policy Engine (Per-client filtering, Parental Control)"
+description = "SANAD-DNS Policy Engine"
 
 [dependencies]
-filter-index = { path = "../filter-index" }
-
-tokio = { workspace = true }
 anyhow = { workspace = true }
+tokio = { workspace = true }
 tracing = { workspace = true }
-arc-swap = { workspace = true }
+config-engine = { path = "../config-engine" }
+serde = { workspace = true, features = ["derive"] }
+dashmap = "6.1"
+parking_lot = { workspace = true }

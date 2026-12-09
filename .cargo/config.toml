@@ -1,11 +1,12 @@
 [source.crates-io]
-replace-with = "local-mirror"
+replace-with = "ustc"
 
-[source.local-mirror]
-registry = "sparse+http://127.0.0.1:4873/index/"
+[source.ustc]
+registry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"
 
 [net]
-retry = 1
+retry = 3
+timeout = 30
 
 [build]
 jobs = 4

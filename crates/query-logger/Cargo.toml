@@ -5,11 +5,16 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "SANAD-DNS Query Logger (Bounded, Privacy-aware)"
+description = "SANAD-DNS Query Logger"
 
 [dependencies]
-tokio = { workspace = true }
 anyhow = { workspace = true }
+tokio = { workspace = true }
 tracing = { workspace = true }
-serde = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
+chrono = { version = "0.4", features = ["serde"] }
+dashmap = "6.1"
+parking_lot = { workspace = true }
+csv = "1.3"
+hickory-proto = { workspace = true }

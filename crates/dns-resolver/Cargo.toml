@@ -5,13 +5,18 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "SANAD-DNS Upstream Resolver and Router"
+description = "SANAD-DNS Upstream Resolver with DNSSEC"
 
 [dependencies]
-dns-protocol = { path = "../dns-protocol" }
-
-tokio = { workspace = true }
 anyhow = { workspace = true }
+tokio = { workspace = true }
 tracing = { workspace = true }
+hickory-proto = { workspace = true }
 hickory-resolver = { workspace = true }
-hickory-dns = { workspace = true }
+dns-protocol = { path = "../dns-protocol" }
+dns-cache = { path = "../dns-cache" }
+filter-index = { path = "../filter-index" }
+config-engine = { path = "../config-engine" }
+arc-swap = { workspace = true }
+parking_lot = { workspace = true }
+serde = { workspace = true, features = ["derive"] }

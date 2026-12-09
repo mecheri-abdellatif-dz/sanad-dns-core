@@ -1,260 +1,229 @@
-//! DNS Engine Core
-//!
-//! The main DNS processing engine that coordinates all components:
-//! - DNS Protocol handling (UDP, TCP, DoH, DoT, DoQ)
-//! - Upstream resolution and routing
-//! - DNS caching
-//! - Filter engine integration
-//! - Query logging and statistics
+//! Core DNS Engine Implementation
 
-use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::Duration;
-
+use std::time::Instant;
 use anyhow::{Context, Result};
-use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
-use hickory_proto::rr::{Name, RecordType};
-use parking_lot::RwLock;
-use tokio::sync::mpsc;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info, warn};
+use hickory_proto::op::{Message, ResponseCode};
+use hickory_proto::rr::RecordType;
 
-use crate::request_handler::DnsRequestHandler;
-use filter_index::{FilterIndex, FilterSnapshot};
+use crate::pipeline::Pipeline;
+use crate::context::QueryContext;
+use crate::EngineStats;
+use config_engine::SanadConfig;
+use filter_index::FilterEngine;
+use dns_cache::DnsCache;
+use dns_resolver::DnsResolver;
+use query_logger::QueryLogger;
+use policy_engine::PolicyEngine;
 
-/// DNS Engine configuration
-#[derive(Debug, Clone)]
-pub struct DnsEngineConfig {
-    /// Listen addresses for UDP
-    pub udp_listen: Vec<SocketAddr>,
-    /// Listen addresses for TCP
-    pub tcp_listen: Vec<SocketAddr>,
-    /// Maximum UDP packet size
-    pub max_udp_size: usize,
-    /// Query timeout
-    pub query_timeout: Duration,
-    /// Enable DNSSEC validation
-    pub enable_dnssec: bool,
-    /// Maximum concurrent queries
-    pub max_concurrent_queries: usize,
-}
-
-impl Default for DnsEngineConfig {
-    fn default() -> Self {
-        Self {
-            udp_listen: vec!["0.0.0.0:53".parse().unwrap(), "[::]:53".parse().unwrap()],
-            tcp_listen: vec!["0.0.0.0:53".parse().unwrap(), "[::]:53".parse().unwrap()],
-            max_udp_size: 512,
-            query_timeout: Duration::from_secs(5),
-            enable_dnssec: false,
-            max_concurrent_queries: 10000,
-        }
-    }
-}
-
-/// DNS Query context
-#[derive(Debug, Clone)]
-pub struct QueryContext {
-    /// Client IP address
-    pub client_addr: SocketAddr,
-    /// Query ID
-    pub query_id: u16,
-    /// Query timestamp
-    pub timestamp: std::time::Instant,
-    /// Whether query is over TCP
-    pub is_tcp: bool,
-    /// Whether query is over TLS (DoT/DoH)
-    pub is_tls: bool,
-    /// Client identifier (for policy matching)
-    pub client_id: Option<String>,
-}
-
-/// DNS Response context
-#[derive(Debug, Clone)]
-pub struct ResponseContext {
-    /// Original query context
-    pub query_ctx: QueryContext,
-    /// Response processing time
-    pub processing_time: Duration,
-    /// Whether response was from cache
-    pub from_cache: bool,
-    /// Whether response was filtered/blocked
-    pub filtered: bool,
-    /// Filter rule that matched (if any)
-    pub matched_rule: Option<String>,
-    /// Upstream server used
-    pub upstream_used: Option<String>,
-    /// DNSSEC validation result
-    pub dnssec_valid: Option<bool>,
-}
-
-/// Core DNS Engine
+/// DNS Engine - main processing component
 pub struct DnsEngine {
-    config: DnsEngineConfig,
-    request_handler: Arc<DnsRequestHandler>,
-    filter_snapshot: Arc<FilterSnapshot>,
-    query_sender: mpsc::UnboundedSender<(Message, QueryContext, mpsc::UnboundedSender<Message>)>,
-    stats: Arc<RwLock<EngineStats>>,
-    running: Arc<std::sync::atomic::AtomicBool>,
+    config: Arc<parking_lot::RwLock<SanadConfig>>,
+    pipeline: Pipeline,
+    filter_engine: Arc<FilterEngine>,
+    cache: Arc<DnsCache>,
+    resolver: Arc<DnsResolver>,
+    query_logger: Arc<QueryLogger>,
+    policy_engine: Arc<PolicyEngine>,
+    stats: Arc<EngineStatsInner>,
 }
 
-/// Engine statistics
-#[derive(Debug, Default, Clone)]
-pub struct EngineStats {
-    pub total_queries: u64,
-    pub udp_queries: u64,
-    pub tcp_queries: u64,
-    pub cache_hits: u64,
-    pub cache_misses: u64,
-    pub filtered_queries: u64,
-    pub upstream_queries: u64,
-    pub upstream_errors: u64,
-    pub dnssec_validations: u64,
-    pub dnssec_failures: u64,
-    pub total_latency_us: u64,
-    pub errors: u64,
+#[derive(Debug, Default)]
+struct EngineStatsInner {
+    total_queries: std::sync::atomic::AtomicU64,
+    blocked: std::sync::atomic::AtomicU64,
+    allowed: std::sync::atomic::AtomicU64,
+    cache_hits: std::sync::atomic::AtomicU64,
+    cache_misses: std::sync::atomic::AtomicU64,
+    upstream_queries: std::sync::atomic::AtomicU64,
+    upstream_failures: std::sync::atomic::AtomicU64,
+    dnssec_validations: std::sync::atomic::AtomicU64,
+    dnssec_failures: std::sync::atomic::AtomicU64,
+    total_latency_ms: std::sync::atomic::AtomicU64,
 }
 
 impl DnsEngine {
-    /// Create a new DNS engine
-    pub fn new(
-        config: DnsEngineConfig,
-        request_handler: Arc<DnsRequestHandler>,
-        filter_snapshot: Arc<FilterSnapshot>,
-    ) -> (Self, mpsc::UnboundedReceiver<(Message, QueryContext, mpsc::UnboundedSender<Message>)>) {
-        let (query_sender, query_receiver) = mpsc::unbounded_channel();
+    pub async fn new(config: SanadConfig) -> Result<Self> {
+        let config = Arc::new(parking_lot::RwLock::new(config));
         
-        let engine = Self {
+        // Initialize filter engine
+        let filter_engine = Arc::new(FilterEngine::new());
+        
+        // Load filter lists
+        {
+            let cfg = config.read();
+            for list in &cfg.filtering.filter_lists {
+                if let Some(url) = &list.url {
+                    filter_engine.add_list_from_url(&list.name, url).await?;
+                }
+            }
+            for rule in &cfg.filtering.custom_rules {
+                filter_engine.add_rule(&rule)?;
+            }
+        }
+        
+        // Initialize cache
+        let cache = Arc::new(DnsCache::new(
+            config.read().dns.cache_size_mb as usize * 1024 * 1024 / 1000, // approximate entries
+            16,
+            dns_cache::TtlPolicy::default(),
+        ));
+        
+        // Initialize resolver
+        let resolver = Arc::new(DnsResolver::new(config.read().into()).await?);
+        
+        // Initialize query logger
+        let query_logger = Arc::new(QueryLogger::new(config.read().query_log.clone()).await?);
+        
+        // Initialize policy engine
+        let policy_engine = Arc::new(PolicyEngine::new(config.read().into()));
+        
+        // Initialize pipeline
+        let pipeline = Pipeline::new(
+            filter_engine.clone(),
+            cache.clone(),
+            resolver.clone(),
+            query_logger.clone(),
+            policy_engine.clone(),
+        );
+        
+        let stats = Arc::new(EngineStatsInner::default());
+        
+        Ok(Self {
             config,
-            request_handler,
-            filter_snapshot,
-            query_sender,
-            stats: Arc::new(RwLock::new(EngineStats::default())),
-            running: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            pipeline,
+            filter_engine,
+            cache,
+            resolver,
+            query_logger,
+            policy_engine,
+            stats,
+        })
+    }
+    
+    /// Process a DNS query through the full pipeline
+    pub async fn process(&self, request: Message, context: QueryContext) -> Result<Message> {
+        let start = Instant::now();
+        self.stats.total_queries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        
+        // Get client policy
+        let policy = self.policy_engine.get_policy(&context).await;
+        
+        // Run pipeline
+        let result = self.pipeline.run(request, context, policy).await?;
+        
+        // Update stats based on result
+        match &result {
+            crate::QueryResult::Cached(_) => {
+                self.stats.cache_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            crate::QueryResult::Resolved(_) => {
+                self.stats.cache_misses.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.stats.upstream_queries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            crate::QueryResult::Blocked(_) => {
+                self.stats.blocked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            crate::QueryResult::Rewritten(_) => {
+                self.stats.allowed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            crate::QueryResult::Error(_) => {
+                self.stats.upstream_failures.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+        
+        let latency = start.elapsed().as_millis() as u64;
+        self.stats.total_latency_ms.fetch_add(latency, std::sync::atomic::Ordering::Relaxed);
+        
+        // Log query
+        if let Err(e) = self.query_logger.log(&result, &context, latency).await {
+            warn!("Failed to log query: {}", e);
+        }
+        
+        // Convert result to response message
+        let response = match result {
+            crate::QueryResult::Cached(msg) => msg,
+            crate::QueryResult::Resolved(msg) => msg,
+            crate::QueryResult::Blocked(msg) => msg,
+            crate::QueryResult::Rewritten(msg) => msg,
+            crate::QueryResult::Error(rcode) => Self::build_error_response(&request, rcode),
         };
-        
-        (engine, query_receiver)
-    }
-    
-    /// Start the DNS engine
-    pub async fn start(&self) -> Result<()> {
-        info!("Starting SANAD-DNS engine");
-        self.running.store(true, std::sync::atomic::Ordering::Release);
-        info!("SANAD-DNS engine started successfully");
-        Ok(())
-    }
-    
-    /// Stop the DNS engine
-    pub async fn stop(&self) -> Result<()> {
-        info!("Stopping SANAD-DNS engine");
-        self.running.store(false, std::sync::atomic::Ordering::Release);
-        info!("SANAD-DNS engine stopped");
-        Ok(())
-    }
-    
-    /// Process a DNS query
-    pub async fn process_query(
-        &self,
-        mut query: Message,
-        ctx: QueryContext,
-    ) -> Result<Message> {
-        let start_time = std::time::Instant::now();
-        
-        // Update stats
-        {
-            let mut stats = self.stats.write();
-            stats.total_queries += 1;
-            if ctx.is_tcp {
-                stats.tcp_queries += 1;
-            } else {
-                stats.udp_queries += 1;
-            }
-        }
-        
-        // Extract query information
-        let query_name = query.query().map(|q| q.name().to_string()).unwrap_or_default();
-        let query_type = query.query().map(|q| q.query_type()).unwrap_or(RecordType::A);
-        
-        debug!("Processing query: {} {:?} from {}", query_name, query_type, ctx.client_addr);
-        
-        // Check filter engine
-        let filter_snapshot = self.filter_snapshot.load();
-        let filter_index = filter_snapshot.load();
-        
-        // Check if domain is blocked
-        if let Ok(Some(filter_action)) = filter_index.lookup(&query_name).await {
-            // Domain is filtered
-            let mut stats = self.stats.write();
-            stats.filtered_queries += 1;
-            
-            // Return blocked response (NXDOMAIN or empty)
-            let mut response = Message::new();
-            response.set_id(query.id());
-            response.set_message_type(MessageType::Response);
-            response.set_op_code(OpCode::Query);
-            response.set_response_code(hickory_proto::op::ResponseCode::NXDomain);
-            response.set_recursion_desired(true);
-            response.set_recursion_available(true);
-            
-            // Update stats
-            {
-                let mut stats = self.stats.write();
-                stats.total_latency_us += start_time.elapsed().as_micros() as u64;
-            }
-            
-            return Ok(response);
-        }
-        
-        // Check cache
-        let cache_key = format!("{}:{:?}", query_name, query_type);
-        if let Some(cached_response) = self.request_handler.check_cache(&cache_key).await {
-            let mut stats = self.stats.write();
-            stats.cache_hits += 1;
-            stats.total_latency_us += start_time.elapsed().as_micros() as u64;
-            return Ok(cached_response);
-        }
-        
-        let mut stats = self.stats.write();
-        stats.cache_misses += 1;
-        drop(stats);
-        
-        // Forward to upstream
-        let response = self.request_handler.resolve_upstream(query, ctx).await?;
-        
-        // Update stats
-        {
-            let mut stats = self.stats.write();
-            stats.upstream_queries += 1;
-            stats.total_latency_us += start_time.elapsed().as_micros() as u64;
-        }
         
         Ok(response)
     }
     
-    /// Get current statistics
+    fn build_error_response(request: &Message, rcode: ResponseCode) -> Message {
+        let mut response = Message::new();
+        response.set_id(request.id());
+        response.set_message_type(hickory_proto::op::MessageType::Response);
+        response.set_response_code(rcode);
+        response.set_recursion_desired(request.recursion_desired());
+        response.set_recursion_available(true);
+        
+        for question in request.queries() {
+            response.add_query(question.clone());
+        }
+        
+        response
+    }
+    
     pub fn stats(&self) -> EngineStats {
-        self.stats.read().clone()
+        let total = self.stats.total_queries.load(std::sync::atomic::Ordering::Relaxed);
+        let latency = self.stats.total_latency_ms.load(std::sync::atomic::Ordering::Relaxed);
+        
+        EngineStats {
+            total_queries: total,
+            blocked: self.stats.blocked.load(std::sync::atomic::Ordering::Relaxed),
+            allowed: self.stats.allowed.load(std::sync::atomic::Ordering::Relaxed),
+            cache_hits: self.stats.cache_hits.load(std::sync::atomic::Ordering::Relaxed),
+            cache_misses: self.stats.cache_misses.load(std::sync::atomic::Ordering::Relaxed),
+            upstream_queries: self.stats.upstream_queries.load(std::sync::atomic::Ordering::Relaxed),
+            upstream_failures: self.stats.upstream_failures.load(std::sync::atomic::Ordering::Relaxed),
+            dnssec_validations: self.stats.dnssec_validations.load(std::sync::atomic::Ordering::Relaxed),
+            dnssec_failures: self.stats.dnssec_failures.load(std::sync::atomic::Ordering::Relaxed),
+            avg_latency_ms: if total > 0 { latency as f64 / total as f64 } else { 0.0 },
+        }
     }
     
-    /// Reset statistics
-    pub fn reset_stats(&self) {
-        *self.stats.write() = EngineStats::default();
-    }
-    
-    /// Check if engine is running
-    pub fn is_running(&self) -> bool {
-        self.running.load(std::sync::atomic::Ordering::Acquire)
-    }
-    
-    /// Get query sender for external use
-    pub fn query_sender(&self) -> mpsc::UnboundedSender<(Message, QueryContext, mpsc::UnboundedSender<Message>)> {
-        self.query_sender.clone()
+    pub async fn reload_config(&self, config: SanadConfig) -> Result<()> {
+        // Update config
+        *self.config.write() = config.clone();
+        
+        // Reload filter engine
+        self.filter_engine.clear();
+        for list in &config.filtering.filter_lists {
+            if let Some(url) = &list.url {
+                self.filter_engine.add_list_from_url(&list.name, url).await?;
+            }
+        }
+        for rule in &config.filtering.custom_rules {
+            self.filter_engine.add_rule(&rule)?;
+        }
+        
+        // Update policy engine
+        self.policy_engine.reload(config.clone());
+        
+        // Update query logger
+        self.query_logger.reload(config.query_log.clone()).await?;
+        
+        info!("Configuration reloaded");
+        Ok(())
     }
 }
 
-impl Default for DnsEngine {
-    fn default() -> Self {
-        let config = DnsEngineConfig::default();
-        let (engine, _) = Self::new(config, Arc::new(DnsRequestHandler::new()), Arc::new(FilterSnapshot::new()));
-        engine
+#[cfg(test)]
+mod tests {
+    use super::*;
+    
+    #[test]
+    fn test_build_error_response() {
+        let mut request = Message::new();
+        request.set_id(1234);
+        
+        let response = DnsEngine::build_error_response(&request, ResponseCode::ServFail);
+        
+        assert_eq!(response.id(), 1234);
+        assert_eq!(response.response_code(), ResponseCode::ServFail);
     }
 }

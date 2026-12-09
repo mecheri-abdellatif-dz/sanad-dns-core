@@ -3,7 +3,7 @@
 //! High-performance DNS cache with TTL management, serve-stale support (RFC 8767),
 //! and efficient concurrent access using sharded design.
 
-use std::collections::hash_map::Entry;
+use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime};
 use anyhow::{Context, Result};
 use dashmap::DashMap;
 use hickory_proto::rr::{Name, RData, Record, RecordType};
-use hickory_proto::serialize::binary::{BinDecodable, BinEncodable};
+use hickory_proto::serialize::binary::{BinDecodable, BinDecoder, BinEncodable};
 use parking_lot::RwLock;
 use quick_cache::sync::Cache as QuickCache;
 use serde::{Deserialize, Serialize};
@@ -195,14 +195,38 @@ impl From<Record> for CachedRecord {
 
 impl CachedRecord {
     fn to_record(&self) -> Record {
-        // Simplified reconstruction - in practice use proper decoding
-        Record::from_rdata(
-            self.name.parse().unwrap_or_default(),
-            self.record_class.into(),
-            self.ttl,
-            // Would need proper RData decoding
-            hickory_proto::rr::RData::NULL(hickory_proto::rr::rdata::NULL::default()),
-        )
+        // Decode RData from wire format
+        let name = self.name.parse().unwrap_or_else(|_| Name::root());
+        let mut decoder = BinDecoder::new(&self.rdata);
+        let rdata = match RecordType::from(self.record_type) {
+            RecordType::A => RData::A(decoder.read_ipv4_addr().unwrap_or_default()),
+            RecordType::AAAA => RData::AAAA(decoder.read_ipv6_addr().unwrap_or_default()),
+            RecordType::CNAME => RData::CNAME(Name::read(&mut decoder).unwrap_or_else(|_| Name::root())),
+            RecordType::TXT => {
+                let txt_data = decoder.read_txt().unwrap_or_default();
+                RData::TXT(txt_data)
+            }
+            RecordType::NS => RData::NS(Name::read(&mut decoder).unwrap_or_else(|_| Name::root())),
+            RecordType::MX => {
+                let pref = decoder.read_u16().unwrap_or(0);
+                let exch = Name::read(&mut decoder).unwrap_or_else(|_| Name::root());
+                RData::MX(pref, exch)
+            }
+            RecordType::SOA => {
+                let mname = Name::read(&mut decoder).unwrap_or_else(|_| Name::root());
+                let rname = Name::read(&mut decoder).unwrap_or_else(|_| Name::root());
+                let serial = decoder.read_u32().unwrap_or(0);
+                let refresh = decoder.read_u32().unwrap_or(0);
+                let retry = decoder.read_u32().unwrap_or(0);
+                let expire = decoder.read_u32().unwrap_or(0);
+                let minimum = decoder.read_u32().unwrap_or(0);
+                RData::SOA(mname, rname, serial, refresh, retry, expire, minimum)
+            }
+            RecordType::PTR => RData::PTR(Name::read(&mut decoder).unwrap_or_else(|_| Name::root())),
+            _ => RData::NULL(hickory_proto::rr::rdata::NULL::default()),
+        };
+
+        Record::from_rdata(name, self.record_class.into(), self.ttl, rdata)
     }
 }
 
@@ -247,6 +271,19 @@ impl TtlPolicy {
     }
 }
 
+/// Weighter for QuickCache - estimates size of cache entry
+struct CacheEntryWeighter;
+
+impl quick_cache::Weighter<DnsCacheEntry> for CacheEntryWeighter {
+    fn weight(&self, entry: &DnsCacheEntry) -> usize {
+        // Estimate memory size of entry
+        let records_size: usize = entry.records.iter()
+            .map(|r| r.rdata.len() + 100) // approximate
+            .sum();
+        records_size + 512 // base overhead
+    }
+}
+
 /// Sharded concurrent DNS cache
 /// Uses multiple shards to reduce lock contention
 pub struct DnsCache {
@@ -265,14 +302,14 @@ pub struct DnsCache {
 }
 
 struct CacheShard {
-    cache: QuickCache<DnsCacheKey, DnsCacheEntry>,
+    cache: QuickCache<DnsCacheKey, DnsCacheEntry, CacheEntryWeighter>,
     max_size: usize,
 }
 
 impl CacheShard {
     fn new(max_size: usize) -> Self {
         Self {
-            cache: QuickCache::new(max_size),
+            cache: QuickCache::with_weighter(max_size, CacheEntryWeighter),
             max_size,
         }
     }
@@ -307,7 +344,7 @@ impl DnsCache {
     /// Create a new DNS cache
     pub fn new(max_size: usize, num_shards: usize, ttl_policy: TtlPolicy) -> Self {
         // Ensure num_shards is power of 2
-        let num_shards = num_shads.next_power_of_two();
+        let num_shards = num_shards.next_power_of_two();
         let shard_size = (max_size / num_shards).max(1000);
         
         let shards = (0..num_shards)
@@ -331,7 +368,7 @@ impl DnsCache {
 
     /// Get shard index for a key
     fn shard_index(&self, key: &DnsCacheKey) -> usize {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut hasher = DefaultHasher::new();
         key.hash(&mut hasher);
         (hasher.finish() as usize) & (self.num_shards - 1)
     }
@@ -361,9 +398,7 @@ impl DnsCache {
                 // Serve stale
                 self.stats.stale_served.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 self.stats.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let mut entry = entry.clone();
-                // Mark as stale in metadata
-                return Some(entry);
+                return Some(entry.clone());
             }
         }
 
@@ -679,5 +714,34 @@ mod tests {
         let info = cache.size_info();
         assert_eq!(info.positive_entries, 100);
         assert_eq!(info.num_shards, 8);
+    }
+
+    #[test]
+    fn test_cached_record_roundtrip() {
+        use hickory_proto::rr::{RData, Record};
+        
+        // Create a test record
+        let record = Record::from_rdata(
+            "example.com".parse().unwrap(),
+            1, // IN
+            3600,
+            RData::A("192.0.2.1".parse().unwrap()),
+        );
+        
+        // Convert to cached record
+        let cached = CachedRecord::from(record.clone());
+        
+        // Convert back
+        let decoded = cached.to_record();
+        
+        assert_eq!(decoded.name().to_string(), "example.com.");
+        assert_eq!(decoded.record_type(), RecordType::A);
+        assert_eq!(decoded.ttl(), 3600);
+        
+        if let RData::A(ip) = decoded.data() {
+            assert_eq!(ip.to_string(), "192.0.2.1");
+        } else {
+            panic!("Expected A record");
+        }
     }
 }

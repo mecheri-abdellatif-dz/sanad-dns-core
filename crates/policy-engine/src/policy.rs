@@ -1,24 +1,267 @@
-//! Policy Engine
+//! Policy Types and Configuration
 
-use anyhow::Result;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
-pub struct PolicyEngine {
-    // TODO: Add fields
+/// Client policy evaluated at query time
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClientPolicy {
+    /// Whether to use global settings as base
+    pub use_global: bool,
+    /// Enable domain filtering
+    pub filtering: bool,
+    /// Enable parental control
+    pub parental_control: bool,
+    /// Enable safe search
+    pub safe_search: bool,
+    /// Blocked services by name
+    pub blocked_services: Vec<String>,
+    /// Allowed domains (exceptions)
+    pub allowed_domains: Vec<String>,
+    /// Blocked domains
+    pub blocked_domains: Vec<String>,
+    /// Custom upstream servers
+    pub upstream_servers: Vec<String>,
+    /// Blocked categories (parental control)
+    pub blocked_categories: Vec<String>,
+    /// Allowed categories (parental control)
+    pub allowed_categories: Vec<String>,
+    /// Schedule (optional)
+    pub schedule: Option<ScheduleConfig>,
+    /// Timezone for schedule
+    pub timezone: Option<String>,
 }
 
-impl PolicyEngine {
-    pub fn new() -> Self {
-        Self {}
-    }
-
-    pub async fn evaluate(&self, client: &str, domain: &str) -> Result<bool> {
-        // TODO: Implement policy evaluation
-        Ok(true)
-    }
+/// Schedule configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScheduleConfig {
+    /// Enabled
+    pub enabled: bool,
+    /// Timezone
+    pub timezone: String,
+    /// Rules
+    pub rules: Vec<ScheduleRule>,
 }
 
-impl Default for PolicyEngine {
+/// Schedule rule
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScheduleRule {
+    /// Days of week (0=Sunday, 6=Saturday)
+    pub days: Vec<u8>,
+    /// Start time (HH:MM)
+    pub start: String,
+    /// End time (HH:MM)
+    pub end: String,
+    /// Action during this period
+    pub action: ScheduleAction,
+}
+
+/// Schedule action
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScheduleAction {
+    /// Apply parental control
+    ParentalControl,
+    /// Block all
+    Block,
+    /// Allow all
+    Allow,
+    /// Custom policy
+    Custom(String),
+}
+
+/// Client policy configuration (from config file)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClientPolicyConfig {
+    /// Use global settings
+    #[serde(default = "default_true")]
+    pub use_global: bool,
+    /// Enable filtering
+    #[serde(default = "default_true")]
+    pub filtering: bool,
+    /// Enable parental control
+    #[serde(default)]
+    pub parental_control: bool,
+    /// Enable safe search
+    #[serde(default)]
+    pub safe_search: bool,
+    /// Blocked services
+    #[serde(default)]
+    pub blocked_services: Vec<String>,
+    /// Allowed domains
+    #[serde(default)]
+    pub allowed_domains: Vec<String>,
+    /// Blocked domains
+    #[serde(default)]
+    pub blocked_domains: Vec<String>,
+    /// Custom upstream servers
+    #[serde(default)]
+    pub upstream_servers: Vec<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for ClientPolicyConfig {
     fn default() -> Self {
-        Self::new()
+        Self {
+            use_global: true,
+            filtering: true,
+            parental_control: false,
+            safe_search: false,
+            blocked_services: Vec::new(),
+            allowed_domains: Vec::new(),
+            blocked_domains: Vec::new(),
+            upstream_servers: Vec::new(),
+        }
+    }
+}
+
+/// Blocked service configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlockedServiceConfig {
+    pub name: String,
+    pub domains: Vec<String>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+/// Policy evaluator result
+#[derive(Debug, Clone)]
+pub struct PolicyResult {
+    /// Action to take
+    pub action: PolicyAction,
+    /// Reason
+    pub reason: String,
+    /// Matched rule (if any)
+    pub matched_rule: Option<String>,
+}
+
+/// Policy action
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PolicyAction {
+    /// Allow query
+    Allow,
+    /// Block query (NXDOMAIN)
+    Block,
+    /// Block with custom response
+    BlockWithResponse(hickory_proto::op::ResponseCode),
+    /// Redirect to different domain
+    Redirect(String),
+    /// Use custom upstream
+    CustomUpstream(String),
+    /// Continue with default
+    Continue,
+}
+
+impl Default for ClientPolicy {
+    fn default() -> Self {
+        Self {
+            use_global: true,
+            filtering: true,
+            parental_control: false,
+            safe_search: false,
+            blocked_services: Vec::new(),
+            allowed_domains: Vec::new(),
+            blocked_domains: Vec::new(),
+            upstream_servers: Vec::new(),
+            blocked_categories: Vec::new(),
+            allowed_categories: Vec::new(),
+            schedule: None,
+            timezone: None,
+        }
+    }
+}
+
+impl ClientPolicy {
+    /// Check if domain is allowed
+    pub fn is_domain_allowed(&self, domain: &str) -> bool {
+        // Check allowed domains first (exceptions)
+        for allowed in &self.allowed_domains {
+            if domain.ends_with(allowed) || domain == *allowed {
+                return true;
+            }
+        }
+        
+        // Check blocked domains
+        for blocked in &self.blocked_domains {
+            if domain.ends_with(blocked) || domain == *blocked {
+                return false;
+            }
+        }
+        
+        true
+    }
+    
+    /// Check if service is blocked
+    pub fn is_service_blocked(&self, service: &str) -> bool {
+        self.blocked_services.contains(&service.to_string())
+    }
+    
+    /// Get effective upstream servers
+    pub fn effective_upstreams(&self, global_upstreams: &[String]) -> Vec<String> {
+        if self.upstream_servers.is_empty() {
+            global_upstreams.to_vec()
+        } else {
+            self.upstream_servers.clone()
+        }
+    }
+    
+    /// Check schedule
+    pub fn check_schedule(&self, now: chrono::DateTime<chrono::FixedOffset>) -> bool {
+        if let Some(schedule) = &self.schedule {
+            if !schedule.enabled {
+                return true;
+            }
+            
+            let weekday = now.weekday().num_days_from_sunday() as u8;
+            let time = now.time();
+            
+            for rule in &schedule.rules {
+                if rule.days.contains(&weekday) {
+                    if let (Ok(start), Ok(end)) = (
+                        chrono::NaiveTime::parse_from_str(&rule.start, "%H:%M"),
+                        chrono::NaiveTime::parse_from_str(&rule.end, "%H:%M"),
+                    ) {
+                        if time >= start && time < end {
+                            return match rule.action {
+                                ScheduleAction::Block => false,
+                                ScheduleAction::ParentalControl => true, // Enable parental control
+                                ScheduleAction::Allow => true,
+                                ScheduleAction::Custom(_) => true,
+                            };
+                        }
+                    }
+                }
+            }
+        }
+        
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    
+    #[test]
+    fn test_client_policy_default() {
+        let policy = ClientPolicy::default();
+        assert!(policy.use_global);
+        assert!(policy.filtering);
+        assert!(!policy.parental_control);
+    }
+    
+    #[test]
+    fn test_domain_allowed() {
+        let mut policy = ClientPolicy::default();
+        policy.allowed_domains.push("example.com".to_string());
+        policy.blocked_domains.push("bad.com".to_string());
+        
+        assert!(policy.is_domain_allowed("example.com"));
+        assert!(policy.is_domain_allowed("sub.example.com"));
+        assert!(!policy.is_domain_allowed("bad.com"));
+        assert!(!policy.is_domain_allowed("sub.bad.com"));
     }
 }
