@@ -14,6 +14,7 @@ tracing = { workspace = true }
 hickory-proto = { workspace = true }
 dns-cache = { path = "../dns-cache" }
 dns-resolver = { path = "../dns-resolver" }
+dns-protocol = { path = "../dns-protocol" }
 filter-index = { path = "../filter-index" }
 filter-parser = { path = "../filter-parser" }
 config-engine = { path = "../config-engine" }

@@ -12,6 +12,8 @@ anyhow = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 config-engine = { path = "../config-engine" }
+hickory-proto = { workspace = true }
+chrono = { version = "0.4", features = ["serde"] }
 serde = { workspace = true, features = ["derive"] }
 dashmap = "6.1"
 parking_lot = { workspace = true }

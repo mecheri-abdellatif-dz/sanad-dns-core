@@ -7,17 +7,18 @@ use anyhow::{Context, Result};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
-use hyper::{Request, Response, StatusCode, HeaderMap, body::Incoming as IncomingBody};
-use hyper::body::Body;
+use hyper::{Request, Response, StatusCode, body::Incoming as IncomingBody};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
+use http_body_util::{BodyExt, Full};
 use bytes::Bytes;
-use hickory_proto::op::Message;
+use hickory_proto::op::{Message, MessageType, OpCode};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 
-use crate::{DnsProtocol, DnsRequest, DnsResponse, DnsServer};
-use crate::dns_message::{is_valid_query, build_error_response, ResponseCode, serialize_message, parse_message, extract_ecs, EcsOption};
+use crate::{build_error_response, DnsProtocol, DnsRequest, DnsResponse, DnsServer, RequestHandler};
+use crate::dns_message::{is_valid_query, serialize_message, parse_message, extract_ecs};
+use hickory_proto::op::ResponseCode;
 
 /// DoH Server configuration
 #[derive(Debug, Clone)]
@@ -74,9 +75,10 @@ impl DnsServer for DohServer {
         self.shutdown_tx = Some(shutdown_tx);
         
         let handle = tokio::spawn(async move {
+            let config_for_service = config.clone();
             let service = service_fn(move |req: Request<IncomingBody>| {
                 let handler = handler.clone();
-                let config = config.clone();
+                let config = config_for_service.clone();
                 
                 async move {
                     handle_doh_request(req, handler, config).await
@@ -147,12 +149,12 @@ async fn handle_doh_request(
     req: Request<IncomingBody>,
     handler: Arc<dyn crate::RequestHandler>,
     config: DohServerConfig,
-) -> Result<Response<Body>, hyper::Error> {
+) -> Result<Response<Full<Bytes>>, hyper::Error> {
     // Check method
     if req.method() != hyper::Method::GET && req.method() != hyper::Method::POST {
         return Ok(Response::builder()
             .status(StatusCode::METHOD_NOT_ALLOWED)
-            .body(Body::from("Method not allowed"))
+            .body(Full::from("Method not allowed"))
             .unwrap());
     }
     
@@ -160,7 +162,7 @@ async fn handle_doh_request(
     if req.uri().path() != config.path && req.uri().path() != "/" {
         return Ok(Response::builder()
             .status(StatusCode::NOT_FOUND)
-            .body(Body::from("Not found"))
+            .body(Full::from("Not found"))
             .unwrap());
     }
     
@@ -173,7 +175,7 @@ async fn handle_doh_request(
         Ok(msg) => msg,
         Err(e) => {
             warn!("Failed to parse DoH request: {}", e);
-            let error_resp = build_error_response(&Message::new(), ResponseCode::FormErr);
+            let error_resp = build_error_response(&Message::new(0, MessageType::Response, OpCode::Query), ResponseCode::FormErr);
             return Ok(build_doh_response(&error_resp, false));
         }
     };
@@ -246,15 +248,17 @@ async fn parse_doh_request(req: Request<IncomingBody>, enable_json: bool) -> any
         .unwrap_or("");
     
     let use_json = enable_json && (content_type.contains("dns-json") || accept.contains("dns-json"));
+    let method = req.method().clone();
+    let uri_query = req.uri().query().map(|q| q.to_string());
     
-    let body_bytes = hyper::body::to_bytes(req.into_body()).await?;
+    let body_bytes = req.into_body().collect().await?.to_bytes();
     
     if use_json {
         // Parse JSON format
         parse_doh_json(&body_bytes)
-    } else if req.method() == hyper::Method::GET {
+    } else if method == hyper::Method::GET {
         // GET with base64url encoded query
-        parse_doh_get(req.uri().query(), &body_bytes)
+        parse_doh_get(uri_query.as_deref(), &body_bytes)
     } else {
         // POST with wire format
         parse_message(&body_bytes)
@@ -284,18 +288,18 @@ fn parse_doh_json(body: &[u8]) -> anyhow::Result<Message> {
     parse_message(body)
 }
 
-fn build_doh_response(response: &Message, use_json: bool) -> Response<Body> {
+fn build_doh_response(response: &Message, use_json: bool) -> Response<Full<Bytes>> {
     let mut builder = Response::builder()
         .status(StatusCode::OK);
     
     if use_json {
         builder = builder.header("content-type", "application/dns-json");
         // TODO: Implement JSON serialization
-        builder.body(Body::from("{}")).unwrap()
+        builder.body(Full::from("{}")).unwrap()
     } else {
         builder = builder.header("content-type", "application/dns-message");
         let data = serialize_message(response).unwrap_or_default();
-        builder.body(Body::from(data)).unwrap()
+        builder.body(Full::from(data)).unwrap()
     }
 }
 

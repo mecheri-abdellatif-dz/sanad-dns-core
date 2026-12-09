@@ -4,7 +4,6 @@ use std::sync::Arc;
 use anyhow::Result;
 use tracing::debug;
 use hickory_proto::op::Message;
-use hickory_proto::rr::RecordType;
 
 use crate::policy::{ClientPolicy, PolicyResult, PolicyAction};
 
@@ -20,7 +19,6 @@ impl PolicyEvaluator {
     pub fn evaluate(
         &self,
         query: &Message,
-        context: &dns_engine::context::QueryContext,
         policy: &ClientPolicy,
     ) -> PolicyResult {
         // Check schedule
@@ -42,7 +40,7 @@ impl PolicyEvaluator {
         }
         
         // Check each question
-        for question in query.queries() {
+        for question in &query.queries {
             let domain = question.name().to_string();
             let qtype = question.query_type();
             
@@ -114,21 +112,18 @@ impl PolicyEvaluator {
     pub fn evaluate_response(
         &self,
         response: &Message,
-        context: &dns_engine::context::QueryContext,
         policy: &ClientPolicy,
     ) -> PolicyResult {
         // Check CNAME targets
-        for answer in response.answers() {
-            if answer.record_type() == RecordType::CNAME {
-                if let Some(rdata) = answer.data().as_cname() {
-                    let target = rdata.to_string();
-                    if !policy.is_domain_allowed(&target) {
-                        return PolicyResult {
-                            action: PolicyAction::Block,
-                            reason: format!("CNAME target blocked: {}", target),
-                            matched_rule: Some("cname_block".to_string()),
-                        };
-                    }
+        for answer in &response.answers {
+            if let hickory_proto::rr::RData::CNAME(cname) = &answer.data {
+                let target = cname.to_string();
+                if !policy.is_domain_allowed(&target) {
+                    return PolicyResult {
+                        action: PolicyAction::Block,
+                        reason: format!("CNAME target blocked: {}", target),
+                        matched_rule: Some("cname_block".to_string()),
+                    };
                 }
             }
         }
@@ -163,14 +158,6 @@ mod tests {
         msg
     }
     
-    fn create_test_context() -> dns_engine::context::QueryContext {
-        dns_engine::context::QueryContext::new(
-            SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 1)), 12345),
-            dns_engine::DnsProtocol::Udp,
-            Message::new(),
-        )
-    }
-    
     #[test]
     fn test_evaluate_allow() {
         let evaluator = PolicyEvaluator::new();
@@ -178,9 +165,8 @@ mod tests {
         policy.allowed_domains.push("example.com".to_string());
         
         let query = create_test_query("example.com");
-        let context = create_test_context();
         
-        let result = evaluator.evaluate(&query, &context, &policy);
+        let result = evaluator.evaluate(&query, &policy);
         assert_eq!(result.action, PolicyAction::Allow);
     }
     
@@ -191,9 +177,8 @@ mod tests {
         policy.blocked_domains.push("bad.com".to_string());
         
         let query = create_test_query("bad.com");
-        let context = create_test_context();
         
-        let result = evaluator.evaluate(&query, &context, &policy);
+        let result = evaluator.evaluate(&query, &policy);
         assert_eq!(result.action, PolicyAction::Block);
     }
     

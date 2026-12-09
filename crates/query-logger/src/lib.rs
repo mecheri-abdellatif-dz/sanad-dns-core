@@ -7,12 +7,13 @@ pub mod logger;
 pub mod storage;
 pub mod query;
 
+pub use crate::query::QueryLogEntry;
+
 use std::sync::Arc;
 use anyhow::Result;
 use config_engine::QueryLogConfig;
 
-use crate::logger::QueryLogger;
-use crate::query::QueryLogEntry;
+pub use crate::logger::QueryLogger;
 
 /// Query log statistics
 #[derive(Debug, Clone, serde::Serialize)]

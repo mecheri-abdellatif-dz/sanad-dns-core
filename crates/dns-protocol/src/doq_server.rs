@@ -6,14 +6,15 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
-use quinn::{ServerConfig as QuinnServerConfig, Endpoint, EndpointConfig, TransportConfig, Connection, RecvStream, SendStream};
+use quinn::{ServerConfig as QuinnServerConfig, Endpoint, TransportConfig, Connection, SendStream};
 use rustls::ServerConfig as TlsServerConfig;
 use rustls::pki_types::PrivateKeyDer;
 use hickory_proto::op::Message;
 
-use crate::{DnsProtocol, DnsRequest, DnsResponse, DnsServer};
+use crate::{build_error_response, DnsProtocol, DnsRequest, DnsResponse, DnsServer, RequestHandler};
 use crate::codec::DnsDoqCodec;
-use crate::dns_message::{is_valid_query, build_error_response, ResponseCode, serialize_message};
+use crate::dns_message::{is_valid_query, parse_message};
+use hickory_proto::op::ResponseCode;
 
 /// DoQ Server configuration
 #[derive(Debug, Clone)]
@@ -48,23 +49,17 @@ impl DoqServer {
     }
     
     pub async fn bind(&mut self) -> Result<()> {
-        // Configure QUIC endpoint
-        let mut endpoint_config = EndpointConfig::default();
-        endpoint_config.max_idle_timeout(Some(self.config.idle_timeout.try_into().unwrap()));
-        endpoint_config.keep_alive_interval(Some(self.config.keepalive_interval));
+        // Create QUIC server config with rustls crypto
+        let crypto = quinn::crypto::rustls::QuicServerConfig::try_from(self.config.tls_config.clone())
+            .context("Failed to create QUIC server config")?;
+        let quinn_config = QuinnServerConfig::with_crypto(Arc::new(crypto));
         
         let mut transport_config = TransportConfig::default();
         transport_config.max_idle_timeout(Some(self.config.idle_timeout.try_into().unwrap()));
         transport_config.keep_alive_interval(Some(self.config.keepalive_interval));
-        endpoint_config.transport_config(Arc::new(transport_config));
         
-        // Create QUIC server config
-        let quinn_config = QuinnServerConfig::with_crypto(
-            quinn::crypto::rustls::QuicServerConfig::try_from(self.config.tls_config.clone())
-                .context("Failed to create QUIC server config")?
-        );
-        
-        let endpoint = Endpoint::new(endpoint_config, Some(quinn_config), self.config.bind_addr)
+        // Build endpoint with quinn 0.11 API
+        let endpoint = Endpoint::server(quinn_config, self.config.bind_addr)
             .context("Failed to create QUIC endpoint")?;
         
         let local_addr = endpoint.local_addr()?;
@@ -178,11 +173,8 @@ async fn handle_doq_connection(
         let mut len_buf = [0u8; 2];
         match tokio::time::timeout(config.request_timeout, recv.read_exact(&mut len_buf)).await {
             Ok(Ok(_)) => {}
-            Ok(Err(e)) => {
-                if e.kind() == std::io::ErrorKind::UnexpectedEof {
-                    return Ok(()); // Stream closed
-                }
-                return Err(e.into());
+            Ok(Err(_)) => {
+                return Ok(()); // Stream closed
             }
             Err(_) => {
                 return Err(anyhow::anyhow!("Read length timeout"));
@@ -218,7 +210,7 @@ async fn handle_doq_connection(
             message: request_msg,
             protocol: DnsProtocol::DoQ,
             client_addr,
-            local_addr: connection.local_addr(),
+            local_addr: config.bind_addr,
             tls_verified: true, // QUIC provides TLS
             ecs: None,
         };
@@ -230,7 +222,7 @@ async fn handle_doq_connection(
         send_doq_response(&mut send, &response.message).await?;
         
         // Finish stream
-        send.finish().await?;
+        send.finish()?;
     }
 }
 

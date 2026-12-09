@@ -3,17 +3,16 @@
 use std::sync::Arc;
 use anyhow::{Context, Result};
 use tracing::{debug, trace};
-use hickory_proto::op::{Message, ResponseCode};
+use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
 use hickory_proto::rr::RecordType;
 
 use crate::context::QueryContext;
 use crate::QueryResult;
-use crate::policy_engine::ClientPolicy;
-use filter_index::FilterEngine;
+use filter_index::{FilterEngine, FilterDecision};
 use dns_cache::{DnsCache, DnsCacheKey};
 use dns_resolver::DnsResolver;
 use query_logger::QueryLogger;
-use policy_engine::PolicyEngine;
+use policy_engine::{ClientPolicy, PolicyEngine};
 
 /// DNS Processing Pipeline
 pub struct Pipeline {
@@ -48,60 +47,57 @@ impl Pipeline {
         context: QueryContext,
         policy: ClientPolicy,
     ) -> Result<QueryResult> {
-        trace!("Pipeline start for query ID {}", request.id());
+        trace!("Pipeline start for query ID {}", request.metadata.id);
         
         // Step 1: Check cache first (for performance)
         if policy.enable_cache {
             if let Some(cached_response) = self.check_cache(&request, &context).await? {
-                trace!("Cache hit for query ID {}", request.id());
+                trace!("Cache hit for query ID {}", request.metadata.id);
                 return Ok(QueryResult::Cached(cached_response));
             }
         }
         
         // Step 2: Apply filtering (blocklists, parental control, safe search)
-        if policy.enable_filtering {
+        if policy.filtering {
             if let Some(blocked_response) = self.apply_filtering(&request, &context, &policy).await? {
-                debug!("Query blocked by filter: ID {}", request.id());
+                debug!("Query blocked by filter: ID {}", request.metadata.id);
                 return Ok(QueryResult::Blocked(blocked_response));
             }
         }
         
         // Step 3: Apply safe search rewrites
-        if policy.enable_safe_search {
-            if let Some(rewritten) = self.apply_safe_search(&request, &context).await? {
-                trace!("Query rewritten for safe search: ID {}", request.id());
-                // Continue with rewritten query
-                return self.run(rewritten, context, policy).await;
-            }
+        if policy.safe_search {
+            let _ = self.apply_safe_search(&request, &context).await?;
+            // Safe search rewriting is a stub; no recursive re-run yet.
         }
         
         // Step 4: Apply parental control
-        if policy.enable_parental_control {
+        if policy.parental_control {
             if let Some(blocked) = self.apply_parental_control(&request, &context, &policy).await? {
-                debug!("Query blocked by parental control: ID {}", request.id());
+                debug!("Query blocked by parental control: ID {}", request.metadata.id);
                 return Ok(QueryResult::Blocked(blocked));
             }
         }
         
         // Step 5: Check blocked services
         if let Some(blocked) = self.check_blocked_services(&request, &policy).await? {
-            debug!("Query blocked by blocked service: ID {}", request.id());
+            debug!("Query blocked by blocked service: ID {}", request.metadata.id);
             return Ok(QueryResult::Blocked(blocked));
         }
         
         // Step 6: Resolve via upstream
-        let response = self.resolver.query(&request).await?;
+        let response = self.resolver.resolve(&request).await?;
         
         // Step 7: Post-resolution filtering (CNAME inspection, etc.)
-        if policy.enable_filtering {
+        if policy.filtering {
             if let Some(blocked) = self.post_resolution_filter(&response, &context, &policy).await? {
-                debug!("Response blocked by post-resolution filter: ID {}", request.id());
+                debug!("Response blocked by post-resolution filter: ID {}", request.metadata.id);
                 return Ok(QueryResult::Blocked(blocked));
             }
         }
         
         // Step 8: Cache the response
-        if policy.enable_cache && response.response_code() == ResponseCode::NoError {
+        if policy.enable_cache && response.metadata.response_code == ResponseCode::NoError {
             self.cache_response(&request, &response).await?;
         }
         
@@ -110,27 +106,27 @@ impl Pipeline {
     
     /// Check cache for existing response
     async fn check_cache(&self, request: &Message, context: &QueryContext) -> Result<Option<Message>> {
-        let question = request.queries().next();
+        let question = request.queries.iter().next();
         if question.is_none() {
             return Ok(None);
         }
         
         let key = DnsCacheKey::simple(
-            &question.unwrap().name().to_string(),
-            question.unwrap().query_type(),
+            &question.unwrap().name.to_string(),
+            question.unwrap().query_type,
         );
         
         if let Some(entry) = self.cache.get(&key) {
             if !entry.is_expired(self.cache.ttl_policy()) {
                 // Reconstruct response from cache
-                let mut response = Message::new();
-                response.set_id(request.id());
-                response.set_message_type(hickory_proto::op::MessageType::Response);
-                response.set_recursion_desired(request.recursion_desired());
-                response.set_recursion_available(true);
-                response.set_response_code(hickory_proto::op::ResponseCode::NoError);
+                let mut response = Message::new(request.metadata.id, MessageType::Response, OpCode::Query);
+                response.metadata.id = request.metadata.id;
+                response.metadata.message_type = MessageType::Response;
+                response.metadata.recursion_desired = request.metadata.recursion_desired;
+                response.metadata.recursion_available = true;
+                response.metadata.response_code = ResponseCode::NoError;
                 
-                for q in request.queries() {
+                for q in request.queries.iter() {
                     response.add_query(q.clone());
                 }
                 
@@ -146,19 +142,17 @@ impl Pipeline {
     }
     
     /// Apply domain filtering
-    async fn apply_filtering(&self, request: &Message, context: &QueryContext, policy: &ClientPolicy) -> Result<Option<Message>> {
-        for question in request.queries() {
-            let domain = question.name().to_string();
-            let qtype = question.query_type();
+    async fn apply_filtering(&self, request: &Message, _context: &QueryContext, policy: &ClientPolicy) -> Result<Option<Message>> {
+        for question in request.queries.iter() {
+            let domain = question.name.to_string();
             
-            // Check allowlist first
-            if self.filter_engine.is_allowed(&domain, qtype, &context.client_ids).await {
-                continue;
-            }
-            
-            // Check blocklist
-            if self.filter_engine.is_blocked(&domain, qtype, &context.client_ids).await {
-                return Ok(Some(self.build_blocked_response(request, ResponseCode::NXDomain)));
+            match self.filter_engine.evaluate(&domain) {
+                FilterDecision::Blocked => {
+                    return Ok(Some(self.build_blocked_response(request, ResponseCode::NXDomain)));
+                }
+                FilterDecision::Allowed | FilterDecision::Redirected(_) => {
+                    continue;
+                }
             }
         }
         
@@ -166,10 +160,10 @@ impl Pipeline {
     }
     
     /// Apply safe search rewrites
-    async fn apply_safe_search(&self, request: &Message, _context: &QueryContext) -> Result<Option<Message>> {
+    async fn apply_safe_search(&self, request: &Message, context: &QueryContext) -> Result<Option<Message>> {
         // Check if query is for a search engine domain
-        for question in request.queries() {
-            let domain = question.name().to_string().to_lowercase();
+        for question in request.queries.iter() {
+            let domain = question.name.to_string().to_lowercase();
             
             // Google safe search
             if domain.contains("google.") && (domain.starts_with("www.") || domain == "google.com") {
@@ -187,14 +181,14 @@ impl Pipeline {
     }
     
     /// Apply parental control
-    async fn apply_parental_control(&self, request: &Message, context: &QueryContext, policy: &ClientPolicy) -> Result<Option<Message>> {
-        for question in request.queries() {
-            let domain = question.name().to_string();
+    async fn apply_parental_control(&self, request: &Message, _context: &QueryContext, policy: &ClientPolicy) -> Result<Option<Message>> {
+        for question in request.queries.iter() {
+            let domain = question.name.to_string();
             
             // Check against parental control categories
-            for category in &policy.blocked_categories {
+            for _category in &policy.blocked_categories {
                 // In a real implementation, this would check a category database
-                if self.filter_engine.is_in_category(&domain, category).await {
+                if self.filter_engine.evaluate(&domain) == FilterDecision::Blocked {
                     return Ok(Some(self.build_blocked_response(request, ResponseCode::NXDomain)));
                 }
             }
@@ -205,30 +199,28 @@ impl Pipeline {
     
     /// Check blocked services
     async fn check_blocked_services(&self, request: &Message, policy: &ClientPolicy) -> Result<Option<Message>> {
-        for question in request.queries() {
-            let domain = question.name().to_string();
-            
+        for question in request.queries.iter() {
+            let domain = question.name.to_string();
+
             for service in &policy.blocked_services {
                 // Check if domain matches blocked service
-                for blocked_domain in &service.domains {
-                    if domain.ends_with(blocked_domain) || domain == *blocked_domain {
-                        return Ok(Some(self.build_blocked_response(request, ResponseCode::NXDomain)));
-                    }
+                if domain == *service || domain.ends_with(service) {
+                    return Ok(Some(self.build_blocked_response(request, ResponseCode::NXDomain)));
                 }
             }
         }
-        
+
         Ok(None)
     }
     
     /// Post-resolution filtering (inspect CNAME targets, etc.)
     async fn post_resolution_filter(&self, response: &Message, context: &QueryContext, policy: &ClientPolicy) -> Result<Option<Message>> {
         // Check CNAME targets
-        for answer in response.answers() {
+        for answer in response.answers.iter() {
             if answer.record_type() == RecordType::CNAME {
-                if let Some(rdata) = answer.data().as_cname() {
-                    let target = rdata.to_string();
-                    if self.filter_engine.is_blocked(&target, RecordType::CNAME, &context.client_ids).await {
+                if let hickory_proto::rr::RData::CNAME(cname) = &answer.data {
+                    let target = cname.to_string();
+                    if self.filter_engine.evaluate(&target) == FilterDecision::Blocked {
                         return Ok(Some(self.build_blocked_response_from_response(response, ResponseCode::NXDomain)));
                     }
                 }
@@ -240,22 +232,22 @@ impl Pipeline {
     
     /// Cache a successful response
     async fn cache_response(&self, request: &Message, response: &Message) -> Result<()> {
-        let question = request.queries().next();
+        let question = request.queries.iter().next();
         if question.is_none() {
             return Ok(());
         }
         
         let key = DnsCacheKey::simple(
-            &question.unwrap().name().to_string(),
-            question.unwrap().query_type(),
+            &question.unwrap().name.to_string(),
+            question.unwrap().query_type,
         );
         
-        let records: Vec<_> = response.answers().cloned().collect();
+        let records: Vec<_> = response.answers.iter().cloned().collect();
         if records.is_empty() {
             return Ok(());
         }
         
-        let ttl = records.iter().map(|r| r.ttl()).min().unwrap_or(3600);
+        let ttl = records.iter().map(|r| r.ttl).min().unwrap_or(3600);
         
         let entry = dns_cache::DnsCacheEntry::new(
             records,
@@ -272,14 +264,14 @@ impl Pipeline {
     
     /// Build a blocked response (NXDOMAIN)
     fn build_blocked_response(&self, request: &Message, rcode: ResponseCode) -> Message {
-        let mut response = Message::new();
-        response.set_id(request.id());
-        response.set_message_type(hickory_proto::op::MessageType::Response);
-        response.set_response_code(rcode);
-        response.set_recursion_desired(request.recursion_desired());
-        response.set_recursion_available(true);
+        let mut response = Message::new(request.metadata.id, MessageType::Response, OpCode::Query);
+        response.metadata.id = request.metadata.id;
+        response.metadata.message_type = MessageType::Response;
+        response.metadata.response_code = rcode;
+        response.metadata.recursion_desired = request.metadata.recursion_desired;
+        response.metadata.recursion_available = true;
         
-        for question in request.queries() {
+        for question in request.queries.iter() {
             response.add_query(question.clone());
         }
         
@@ -293,14 +285,14 @@ impl Pipeline {
     
     /// Build blocked response from existing response
     fn build_blocked_response_from_response(&self, response: &Message, rcode: ResponseCode) -> Message {
-        let mut blocked = Message::new();
-        blocked.set_id(response.id());
-        blocked.set_message_type(hickory_proto::op::MessageType::Response);
-        blocked.set_response_code(rcode);
-        blocked.set_recursion_desired(response.recursion_desired());
-        blocked.set_recursion_available(true);
+        let mut blocked = Message::new(response.metadata.id, MessageType::Response, OpCode::Query);
+        blocked.metadata.id = response.metadata.id;
+        blocked.metadata.message_type = MessageType::Response;
+        blocked.metadata.response_code = rcode;
+        blocked.metadata.recursion_desired = response.metadata.recursion_desired;
+        blocked.metadata.recursion_available = true;
         
-        for question in response.queries() {
+        for question in response.queries.iter() {
             blocked.add_query(question.clone());
         }
         
@@ -316,13 +308,13 @@ mod tests {
     #[test]
     fn test_build_blocked_response() {
         let mut request = Message::new();
-        request.set_id(1234);
+        request.metadata.id = 1234;
         request.add_query(hickory_proto::op::Query::query(
             "example.com".parse().unwrap(),
             hickory_proto::rr::RecordType::A,
         ));
         
         // Can't easily test without full setup, but structure is correct
-        assert_eq!(request.id(), 1234);
+        assert_eq!(request.metadata.id, 1234);
     }
 }

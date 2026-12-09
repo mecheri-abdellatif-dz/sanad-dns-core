@@ -15,7 +15,8 @@ use dashmap::DashMap;
 use parking_lot::RwLock;
 use config_engine::SanadConfig;
 
-use crate::policy::{ClientPolicy, ClientPolicyConfig, BlockedServiceConfig};
+use crate::policy::{ClientPolicyConfig, BlockedServiceConfig};
+pub use crate::policy::ClientPolicy;
 use crate::evaluator::PolicyEvaluator;
 
 /// Policy Engine
@@ -56,17 +57,21 @@ impl PolicyEngine {
             blocked_domains: Vec::new(),
             upstream_servers: Vec::new(),
             blocked_categories: config.filtering.parental_control.blocked_categories.clone(),
-            allowed_categories: config.filtering.parental_control.allowed_categories.clone(),
+            allowed_categories: Vec::new(),
+            schedule: None,
+            timezone: None,
+            enable_cache: true,
         }
     }
     
-    fn build_client_policy(config: &ClientPolicyConfig, global: &ClientPolicy) -> ClientPolicy {
+    fn build_client_policy(config: &config_engine::ClientPolicyConfig, global: &ClientPolicy) -> ClientPolicy {
         if config.use_global {
             ClientPolicy {
                 use_global: true,
                 filtering: config.filtering && global.filtering,
                 parental_control: config.parental_control || global.parental_control,
                 safe_search: config.safe_search || global.safe_search,
+                enable_cache: global.enable_cache,
                 blocked_services: config.blocked_services.iter()
                     .chain(global.blocked_services.iter())
                     .cloned()
@@ -76,6 +81,8 @@ impl PolicyEngine {
                 upstream_servers: config.upstream_servers.clone(),
                 blocked_categories: config.blocked_domains.clone(), // would merge with global
                 allowed_categories: Vec::new(),
+                schedule: None,
+                timezone: None,
             }
         } else {
             ClientPolicy {
@@ -83,27 +90,30 @@ impl PolicyEngine {
                 filtering: config.filtering,
                 parental_control: config.parental_control,
                 safe_search: config.safe_search,
+                enable_cache: true,
                 blocked_services: config.blocked_services.clone(),
                 allowed_domains: config.allowed_domains.clone(),
                 blocked_domains: config.blocked_domains.clone(),
                 upstream_servers: config.upstream_servers.clone(),
                 blocked_categories: Vec::new(),
                 allowed_categories: Vec::new(),
+                schedule: None,
+                timezone: None,
             }
         }
     }
     
     /// Get policy for a client
-    pub async fn get_policy(&self, context: &dns_engine::context::QueryContext) -> ClientPolicy {
+    pub fn get_policy(&self, client_ids: &[String], client_tags: &[String]) -> ClientPolicy {
         // Try to match client by identifiers
-        for id in &context.client_ids {
-            if let Some(policy) = self.client_policies.get(&id.value) {
+        for id in client_ids {
+            if let Some(policy) = self.client_policies.get(id) {
                 return policy.clone();
             }
         }
         
         // Try to match by tag
-        for tag in &context.client_tags {
+        for tag in client_tags {
             if let Some(policy) = self.client_policies.get(tag) {
                 return policy.clone();
             }

@@ -51,6 +51,12 @@ pub struct DnsResponse {
     pub dnssec_validated: bool,
 }
 
+/// Handle a DNS request and produce its response.
+#[async_trait::async_trait]
+pub trait RequestHandler: Send + Sync {
+    async fn handle(&self, request: DnsRequest) -> DnsResponse;
+}
+
 /// Unified DNS server trait
 #[async_trait::async_trait]
 pub trait DnsServer: Send + Sync {
@@ -71,7 +77,7 @@ pub trait DnsServer: Send + Sync {
 pub struct ServerHandle {
     pub protocol: DnsProtocol,
     pub local_addr: std::net::SocketAddr,
-    pub shutdown_tx: tokio::sync::oneshot::Sender<()>,
+    pub shutdown_tx: Option<tokio::sync::oneshot::Sender<()>>,
     pub join_handle: tokio::task::JoinHandle<Result<()>>,
 }
 
@@ -82,8 +88,10 @@ impl ServerHandle {
     }
     
     /// Gracefully shutdown the server
-    pub async fn shutdown(self) -> Result<()> {
-        let _ = self.shutdown_tx.send(());
+    pub async fn shutdown(mut self) -> Result<()> {
+        if let Some(tx) = self.shutdown_tx.take() {
+            let _ = tx.send(());
+        }
         self.wait().await
     }
 }
@@ -109,7 +117,7 @@ impl DnsServerManager {
     
     /// Start all servers
     pub async fn start_all(&mut self) -> Result<()> {
-        for server in self.servers.drain(..) {
+        for mut server in self.servers.drain(..) {
             let protocol = server.protocol();
             let local_addr = server.local_addr();
             
@@ -125,7 +133,7 @@ impl DnsServerManager {
             self.handles.push(ServerHandle {
                 protocol,
                 local_addr,
-                shutdown_tx,
+                shutdown_tx: Some(shutdown_tx),
                 join_handle: handle,
             });
         }
@@ -159,25 +167,20 @@ pub fn build_response(
     rcode: ResponseCode,
     ttl: u32,
 ) -> Message {
-    let mut response = Message::new();
-    response.set_id(request.id());
-    response.set_message_type(MessageType::Response);
-    response.set_op_code(OpCode::Query);
-    response.set_response_code(rcode);
-    response.set_recursion_desired(request.recursion_desired());
-    response.set_recursion_available(true);
-    response.set_authoritative(false);
-    response.set_checking_disabled(request.checking_disabled());
-    response.set_authentic_data(false);
+    let mut response = Message::new(request.metadata.id, MessageType::Response, request.metadata.op_code);
+    response.metadata.response_code = rcode;
+    response.metadata.recursion_desired = request.metadata.recursion_desired;
+    response.metadata.recursion_available = true;
+    response.metadata.checking_disabled = request.metadata.checking_disabled;
     
     // Copy questions
-    for question in request.queries() {
+    for question in &request.queries {
         response.add_query(question.clone());
     }
     
     // Add answer records with TTL
     for mut record in records {
-        record.set_ttl(ttl);
+        record.ttl = ttl;
         response.add_answer(record);
     }
     
@@ -197,29 +200,25 @@ mod tests {
     
     #[test]
     fn test_build_response() {
-        let mut request = Message::new();
-        request.set_id(1234);
-        request.set_message_type(MessageType::Query);
-        request.set_op_code(OpCode::Query);
-        request.set_recursion_desired(true);
+        let mut request = Message::new(1234, MessageType::Query, OpCode::Query);
+        request.metadata.recursion_desired = true;
         request.add_query(hickory_proto::op::Query::query("example.com".parse().unwrap(), RecordType::A));
         
         let response = build_response(&request, Vec::new(), ResponseCode::NoError, 3600);
         
-        assert_eq!(response.id(), 1234);
-        assert_eq!(response.message_type(), MessageType::Response);
-        assert_eq!(response.response_code(), ResponseCode::NoError);
-        assert!(response.recursion_available());
+        assert_eq!(response.metadata.id, 1234);
+        assert_eq!(response.metadata.message_type, MessageType::Response);
+        assert_eq!(response.metadata.response_code, ResponseCode::NoError);
+        assert!(response.metadata.recursion_available);
     }
     
     #[test]
     fn test_build_error_response() {
-        let mut request = Message::new();
-        request.set_id(5678);
+        let request = Message::new(5678, MessageType::Query, OpCode::Query);
         
         let response = build_error_response(&request, ResponseCode::ServFail);
         
-        assert_eq!(response.id(), 5678);
-        assert_eq!(response.response_code(), ResponseCode::ServFail);
+        assert_eq!(response.metadata.id, 5678);
+        assert_eq!(response.metadata.response_code, ResponseCode::ServFail);
     }
 }

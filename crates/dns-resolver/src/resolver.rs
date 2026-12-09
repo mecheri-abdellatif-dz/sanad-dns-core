@@ -5,15 +5,15 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use tokio::sync::Semaphore;
 use tracing::{debug, warn};
-use hickory_proto::op::{Message, ResponseCode};
-use hickory_proto::rr::Record;
+use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
+use hickory_proto::rr::{Record, RecordType, DNSClass};
 
-use crate::selection::{UpstreamSelectionStrategy, UpstreamClient};
+use crate::selection::UpstreamSelectionStrategy;
 use dns_cache::DnsCache;
 use dns_protocol::upstream::{UpstreamClient as ProtoUpstreamClient, UpstreamConfig as ProtoUpstreamConfig, UpstreamPool};
 
 /// Resolver configuration
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ResolverConfig {
     pub upstreams: Vec<UpstreamConfig>,
     pub strategy: UpstreamSelectionStrategy,
@@ -27,7 +27,7 @@ pub struct ResolverConfig {
 }
 
 /// Upstream server configuration
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct UpstreamConfig {
     pub name: String,
     pub protocol: dns_protocol::DnsProtocol,
@@ -110,15 +110,15 @@ impl Resolver {
                 enable_dnssec: config.enable_dnssec,
                 validate_hostname: true,
             };
-            
+
             let client = ProtoUpstreamClient::new(proto_config).await
                 .context(format!("Failed to create upstream client for {}", upstream.name))?;
-            
+
             clients.push(client);
         }
-        
+
         let upstream_pool = UpstreamPool::new(clients, config.strategy);
-        
+
         Ok(Self {
             config: config.clone(),
             upstream_pool,
@@ -127,53 +127,53 @@ impl Resolver {
             stats: Arc::new(ResolverStatsInner::default()),
         })
     }
-    
+
     /// Query upstream servers
     pub async fn query(&self, request: &Message) -> Result<Message> {
         let _permit = self.semaphore.acquire().await?;
         let start = Instant::now();
-        
+
         self.stats.total_queries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        
+
         // Check cache first
         let cache_key = dns_cache::DnsCacheKey::simple(
-            &request.queries().first().map(|q| q.name().to_string()).unwrap_or_default(),
-            request.queries().first().map(|q| q.query_type()).unwrap_or(hickory_proto::rr::RecordType::A),
+            &request.queries.first().map(|q| q.name.to_string()).unwrap_or_default(),
+            request.queries.first().map(|q| q.query_type).unwrap_or(RecordType::A),
         );
-        
+
         if let Some(cached) = self.cache.get(&cache_key) {
             self.stats.cache_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let latency = start.elapsed().as_millis() as u64;
             self.stats.total_latency_ms.fetch_add(latency, std::sync::atomic::Ordering::Relaxed);
-            
+
             // Reconstruct response from cache
-            let mut response = Message::new();
-            response.set_id(request.id());
-            response.set_message_type(hickory_proto::op::MessageType::Response);
-            response.set_recursion_desired(request.recursion_desired());
-            response.set_recursion_available(true);
-            
-            for question in request.queries() {
+            let mut response = Message::new(request.metadata.id, MessageType::Response, OpCode::Query);
+            response.metadata.id = request.metadata.id;
+            response.metadata.message_type = MessageType::Response;
+            response.metadata.recursion_desired = request.metadata.recursion_desired;
+            response.metadata.recursion_available = true;
+
+            for question in &request.queries {
                 response.add_query(question.clone());
             }
-            
+
             for record in cached.records_with_ttl(self.cache.ttl_policy()) {
                 response.add_answer(record);
             }
-            
+
             return Ok(response);
         }
-        
+
         self.stats.cache_misses.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        
+
         // Query upstream
         let response = self.upstream_pool.query(request).await?;
-        
+
         // Cache successful responses
-        if response.response_code() == ResponseCode::NoError && !response.answers().is_empty() {
-            let records: Vec<Record> = response.answers().cloned().collect();
-            let ttl = records.iter().map(|r| r.ttl()).min().unwrap_or(3600);
-            
+        if response.metadata.response_code == ResponseCode::NoError && !response.answers.is_empty() {
+            let records: Vec<Record> = response.answers.iter().cloned().collect();
+            let ttl = records.iter().map(|r| r.ttl).min().unwrap_or(3600);
+
             let entry = dns_cache::DnsCacheEntry::new(
                 records,
                 ttl,
@@ -181,16 +181,16 @@ impl Resolver {
                 false, // is_negative
                 None,
             );
-            
+
             self.cache.insert(cache_key, entry);
         }
-        
+
         let latency = start.elapsed().as_millis() as u64;
         self.stats.total_latency_ms.fetch_add(latency, std::sync::atomic::Ordering::Relaxed);
-        
+
         Ok(response)
     }
-    
+
     pub fn stats(&self) -> super::ResolverStats {
         let total = self.stats.total_queries.load(std::sync::atomic::Ordering::Relaxed);
         let hits = self.stats.cache_hits.load(std::sync::atomic::Ordering::Relaxed);
@@ -198,7 +198,7 @@ impl Resolver {
         let failures = self.stats.upstream_failures.load(std::sync::atomic::Ordering::Relaxed);
         let dnssec_failures = self.stats.dnssec_failures.load(std::sync::atomic::Ordering::Relaxed);
         let total_latency = self.stats.total_latency_ms.load(std::sync::atomic::Ordering::Relaxed);
-        
+
         super::ResolverStats {
             total_queries: total,
             cache_hits: hits,
@@ -214,11 +214,11 @@ impl Resolver {
 mod tests {
     use super::*;
     use dns_cache::TtlPolicy;
-    
+
     #[test]
     fn test_resolver_config() {
         let cache = Arc::new(dns_cache::DnsCache::new(1000, 4, TtlPolicy::default()));
-        
+
         let config = ResolverConfig {
             upstreams: Vec::new(),
             strategy: UpstreamSelectionStrategy::Parallel,
@@ -230,7 +230,7 @@ mod tests {
             enable_dnssec: true,
             dnssec_config: DnssecConfig::default(),
         };
-        
+
         assert_eq!(config.strategy, UpstreamSelectionStrategy::Parallel);
         assert_eq!(config.max_concurrent, 100);
     }

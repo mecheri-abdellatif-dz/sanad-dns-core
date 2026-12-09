@@ -1,9 +1,10 @@
 //! DNS Message handling utilities
 
-use hickory_proto::op::{Message, Query};
-use hickory_proto::rr::{Name, RecordType, RecordClass};
-use hickory_proto::edns::{EdnsOption, EdnsCode};
 use std::net::IpAddr;
+
+use hickory_proto::op::{Edns, Message, Query};
+use hickory_proto::rr::{DNSClass, Name, RecordType};
+use hickory_proto::rr::rdata::opt::{ClientSubnet, EdnsCode, EdnsOption};
 
 /// EDNS Client Subnet option
 #[derive(Debug, Clone)]
@@ -15,94 +16,55 @@ pub struct EcsOption {
 
 impl EcsOption {
     /// Create ECS option from IP address
-    pub fn new(address: IpAddr, source_prefix_length: u8) -> Self {
-        let scope_prefix_length = match address {
-            IpAddr::V4(_) => 0,
-            IpAddr::V6(_) => 0,
-        };
+    pub fn new(address: std::net::IpAddr, source_prefix_length: u8) -> Self {
         Self {
             address,
             source_prefix_length,
-            scope_prefix_length,
+            scope_prefix_length: 0,
         }
     }
     
-    /// Convert to EDNS option
+    /// Convert to Hickory's typed EDNS client-subnet option.
     pub fn to_edns_option(&self) -> EdnsOption {
-        let data = match self.address {
-            IpAddr::V4(addr) => {
-                let mut data = Vec::new();
-                data.push(1); // FAMILY_INET
-                data.push(self.source_prefix_length);
-                data.push(self.scope_prefix_length);
-                data.extend_from_slice(&addr.octets());
-                data
-            }
-            IpAddr::V6(addr) => {
-                let mut data = Vec::new();
-                data.push(2); // FAMILY_INET6
-                data.push(self.source_prefix_length);
-                data.push(self.scope_prefix_length);
-                data.extend_from_slice(&addr.octets());
-                data
-            }
-        };
-        EdnsOption::new(EdnsCode::ClientSubnet, data)
+        EdnsOption::Subnet(ClientSubnet::new(
+            self.address,
+            self.source_prefix_length,
+            self.scope_prefix_length,
+        ))
     }
 }
 
 /// Extract ECS from message
 pub fn extract_ecs(message: &Message) -> Option<EcsOption> {
-    if let Some(edns) = message.edns() {
-        for option in edns.options() {
-            if option.option_code() == EdnsCode::ClientSubnet {
-                let data = option.data();
-                if data.len() >= 4 {
-                    let family = data[0];
-                    let source_prefix = data[1];
-                    let scope_prefix = data[2];
-                    let address_data = &data[4..];
-                    
-                    let address = match family {
-                        1 if address_data.len() == 4 => {
-                            IpAddr::V4(std::net::Ipv4Addr::new(
-                                address_data[0], address_data[1], address_data[2], address_data[3]
-                            ))
-                        }
-                        2 if address_data.len() == 16 => {
-                            let mut octets = [0u8; 16];
-                            octets.copy_from_slice(address_data);
-                            IpAddr::V6(std::net::Ipv6Addr::from(octets))
-                        }
-                        _ => continue,
-                    };
-                    
-                    return Some(EcsOption {
-                        address,
-                        source_prefix_length: source_prefix,
-                        scope_prefix_length: scope_prefix,
-                    });
-                }
-            }
-        }
-    }
-    None
+    let edns = message.edns.as_ref()?;
+    let EdnsOption::Subnet(subnet) = edns.options().get(EdnsCode::Subnet)? else {
+        return None;
+    };
+
+    Some(EcsOption {
+        address: subnet.addr(),
+        source_prefix_length: subnet.source_prefix(),
+        scope_prefix_length: subnet.scope_prefix(),
+    })
 }
 
-/// Set ECS in message
+/// Set ECS in message while preserving the existing EDNS flags and options.
 pub fn set_ecs(message: &mut Message, ecs: EcsOption) {
     let option = ecs.to_edns_option();
-    message.set_edns(Some(hickory_proto::op::Edns::new(
-        1232, // UDP payload size
-        false, // DO bit
-        hickory_proto::op::ExtendedRCode::NoError,
-        vec![option],
-    )));
+    if let Some(edns) = message.edns.as_mut() {
+        edns.options_mut().remove(EdnsCode::Subnet);
+        edns.options_mut().insert(option);
+    } else {
+        let mut edns = Edns::new();
+        edns.set_max_payload(1232);
+        edns.options_mut().insert(option);
+        message.set_edns(edns);
+    }
 }
 
 /// Extract query name and type from message
 pub fn extract_query(message: &Message) -> Option<(Name, RecordType)> {
-    message.queries().first().map(|q| (q.name().clone(), q.query_type()))
+    message.queries.first().map(|q| (q.name().clone(), q.query_type()))
 }
 
 /// Create a DNS query message
@@ -110,20 +72,26 @@ pub fn create_query(
     id: u16,
     name: Name,
     record_type: RecordType,
-    record_class: RecordClass,
+    record_class: DNSClass,
     rd: bool,
     do_bit: bool,
 ) -> Message {
-    let mut msg = Message::new();
-    msg.set_id(id);
-    msg.set_message_type(hickory_proto::op::MessageType::Query);
-    msg.set_op_code(hickory_proto::op::OpCode::Query);
-    msg.set_recursion_desired(rd);
-    msg.set_checking_disabled(do_bit);
-    msg.add_query(Query::new(name, record_type, record_class));
+    let mut msg = Message::new(
+        id,
+        hickory_proto::op::MessageType::Query,
+        hickory_proto::op::OpCode::Query,
+    );
+    msg.metadata.recursion_desired = rd;
+
+    let mut query = Query::query(name, record_type);
+    query.set_query_class(record_class);
+    msg.add_query(query);
     
     if do_bit {
-        msg.set_edns(Some(hickory_proto::op::Edns::new(1232, true, hickory_proto::op::ExtendedRCode::NoError, Vec::new())));
+        let mut edns = Edns::new();
+        edns.set_max_payload(1232);
+        edns.set_dnssec_ok(true);
+        msg.set_edns(edns);
     }
     
     msg
@@ -141,19 +109,19 @@ pub fn serialize_message(message: &Message) -> anyhow::Result<Vec<u8>> {
 
 /// Check if message is a valid DNS query
 pub fn is_valid_query(message: &Message) -> bool {
-    message.message_type() == hickory_proto::op::MessageType::Query
-        && !message.queries().is_empty()
-        && message.op_code() == hickory_proto::op::OpCode::Query
+    message.metadata.message_type == hickory_proto::op::MessageType::Query
+        && !message.queries.is_empty()
+        && message.metadata.op_code == hickory_proto::op::OpCode::Query
 }
 
 /// Get response code from message
 pub fn response_code(message: &Message) -> hickory_proto::op::ResponseCode {
-    message.response_code()
+    message.metadata.response_code
 }
 
 /// Set response code in message
 pub fn set_response_code(message: &mut Message, rcode: hickory_proto::op::ResponseCode) {
-    message.set_response_code(rcode);
+    message.metadata.response_code = rcode;
 }
 
 /// Add answer records to response
@@ -166,7 +134,7 @@ pub fn add_answers(message: &mut Message, records: Vec<hickory_proto::rr::Record
 /// Add authority records to response
 pub fn add_authority(message: &mut Message, records: Vec<hickory_proto::rr::Record>) {
     for record in records {
-        message.add_name_server(record);
+        message.add_authority(record);
     }
 }
 
@@ -186,16 +154,16 @@ pub fn truncate_message(message: &mut Message, max_size: usize) -> bool {
     
     // Truncate by removing records from additional, then authority, then answer
     while data.len() > max_size {
-        let truncated = false;
+        let mut truncated = false;
         
-        if !message.additionals().is_empty() {
-            message.additionals_mut().pop();
+        if !message.additionals.is_empty() {
+            message.additionals.pop();
             truncated = true;
-        } else if !message.name_servers().is_empty() {
-            message.name_servers_mut().pop();
+        } else if !message.authorities.is_empty() {
+            message.authorities.pop();
             truncated = true;
-        } else if !message.answers().is_empty() {
-            message.answers_mut().pop();
+        } else if !message.answers.is_empty() {
+            message.answers.pop();
             truncated = true;
         } else {
             break;
@@ -203,7 +171,7 @@ pub fn truncate_message(message: &mut Message, max_size: usize) -> bool {
         
         data = serialize_message(message).unwrap_or_default();
         if truncated {
-            message.set_truncated(true);
+            message.metadata.truncation = true;
         }
     }
     
@@ -213,7 +181,7 @@ pub fn truncate_message(message: &mut Message, max_size: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hickory_proto::rr::{Name, RecordType, RecordClass};
+    use hickory_proto::rr::{Name, RecordType, DNSClass};
     use std::net::IpAddr;
     
     #[test]
@@ -222,15 +190,16 @@ mod tests {
             1234,
             "example.com".parse().unwrap(),
             RecordType::A,
-            RecordClass::IN,
+            DNSClass::IN,
             true,
             true,
         );
         
-        assert_eq!(msg.id(), 1234);
-        assert!(msg.recursion_desired());
-        assert!(msg.checking_disabled());
-        assert_eq!(msg.queries().len(), 1);
+        assert_eq!(msg.metadata.id, 1234);
+        assert!(msg.metadata.recursion_desired);
+        assert!(!msg.metadata.checking_disabled);
+        assert!(msg.edns.as_ref().is_some_and(|edns| edns.flags().dnssec_ok));
+        assert_eq!(msg.queries.len(), 1);
     }
     
     #[test]
@@ -239,7 +208,7 @@ mod tests {
         assert_eq!(ecs.source_prefix_length, 24);
         
         let option = ecs.to_edns_option();
-        assert_eq!(option.option_code(), EdnsCode::ClientSubnet);
+        assert!(matches!(option, EdnsOption::Subnet(_)));
     }
     
     #[test]
@@ -248,7 +217,7 @@ mod tests {
             1234,
             "example.com".parse().unwrap(),
             RecordType::AAAA,
-            RecordClass::IN,
+            DNSClass::IN,
             true,
             false,
         );
@@ -266,7 +235,7 @@ mod tests {
             1234,
             "example.com".parse().unwrap(),
             RecordType::A,
-            RecordClass::IN,
+            DNSClass::IN,
             true,
             true,
         );
@@ -274,8 +243,8 @@ mod tests {
         let data = serialize_message(&msg).unwrap();
         let parsed = parse_message(&data).unwrap();
         
-        assert_eq!(parsed.id(), 1234);
-        assert_eq!(parsed.queries().len(), 1);
+        assert_eq!(parsed.metadata.id, 1234);
+        assert_eq!(parsed.queries.len(), 1);
     }
     
     #[test]
@@ -284,14 +253,14 @@ mod tests {
             1234,
             "example.com".parse().unwrap(),
             RecordType::A,
-            RecordClass::IN,
+            DNSClass::IN,
             true,
             false,
         );
         
         assert!(is_valid_query(&msg));
         
-        msg.set_message_type(hickory_proto::op::MessageType::Response);
+        msg.metadata.message_type = hickory_proto::op::MessageType::Response;
         assert!(!is_valid_query(&msg));
     }
 }

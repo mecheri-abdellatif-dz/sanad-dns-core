@@ -17,4 +17,6 @@ chrono = { version = "0.4", features = ["serde"] }
 dashmap = "6.1"
 parking_lot = { workspace = true }
 csv = "1.3"
-hickory-proto = { workspace = true }
+hickory-proto = { workspace = true, features = ["serde"] }
+dns-protocol = { path = "../dns-protocol" }
+config-engine = { path = "../config-engine" }

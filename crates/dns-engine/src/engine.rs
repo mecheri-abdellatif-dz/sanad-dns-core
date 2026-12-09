@@ -2,18 +2,22 @@
 
 use std::sync::Arc;
 use std::time::Instant;
+use std::net::{IpAddr, SocketAddr};
+use std::time::Duration;
 use anyhow::{Context, Result};
 use tracing::{debug, info, warn};
-use hickory_proto::op::{Message, ResponseCode};
+use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
 use hickory_proto::rr::RecordType;
 
 use crate::pipeline::Pipeline;
 use crate::context::QueryContext;
 use crate::EngineStats;
 use config_engine::SanadConfig;
-use filter_index::FilterEngine;
+use filter_index::{FilterEngine, FilterIndex};
 use dns_cache::DnsCache;
-use dns_resolver::DnsResolver;
+use dns_resolver::{DnsResolver};
+use dns_resolver::resolver::{ResolverConfig, UpstreamConfig as ResolverUpstreamConfig, DnssecConfig, TrustAnchor};
+use dns_resolver::selection::UpstreamSelectionStrategy;
 use query_logger::QueryLogger;
 use policy_engine::PolicyEngine;
 
@@ -47,21 +51,15 @@ impl DnsEngine {
     pub async fn new(config: SanadConfig) -> Result<Self> {
         let config = Arc::new(parking_lot::RwLock::new(config));
         
-        // Initialize filter engine
-        let filter_engine = Arc::new(FilterEngine::new());
-        
-        // Load filter lists
+        // Initialize filter engine with empty index
+        let filter_index = FilterIndex::empty()?;
         {
             let cfg = config.read();
-            for list in &cfg.filtering.filter_lists {
-                if let Some(url) = &list.url {
-                    filter_engine.add_list_from_url(&list.name, url).await?;
-                }
-            }
             for rule in &cfg.filtering.custom_rules {
-                filter_engine.add_rule(&rule)?;
+                filter_index.add_rule(&rule.pattern)?;
             }
         }
+        let filter_engine = Arc::new(FilterEngine::new(filter_index));
         
         // Initialize cache
         let cache = Arc::new(DnsCache::new(
@@ -71,13 +69,14 @@ impl DnsEngine {
         ));
         
         // Initialize resolver
-        let resolver = Arc::new(DnsResolver::new(config.read().into()).await?);
+        let resolver_config = Self::build_resolver_config(&config, cache.clone());
+        let resolver = Arc::new(DnsResolver::new(resolver_config).await?);
         
         // Initialize query logger
-        let query_logger = Arc::new(QueryLogger::new(config.read().query_log.clone()).await?);
+        let query_logger = QueryLogger::new(config.read().query_log.clone()).await?;
         
         // Initialize policy engine
-        let policy_engine = Arc::new(PolicyEngine::new(config.read().into()));
+        let policy_engine = Arc::new(PolicyEngine::new(&*config.read()));
         
         // Initialize pipeline
         let pipeline = Pipeline::new(
@@ -102,14 +101,84 @@ impl DnsEngine {
         })
     }
     
+    fn build_resolver_config(config: &Arc<parking_lot::RwLock<SanadConfig>>, cache: Arc<DnsCache>) -> ResolverConfig {
+        let cfg = config.read();
+        let upstreams: Vec<ResolverUpstreamConfig> = cfg.dns.upstream_servers.iter().map(|u| {
+            let protocol = match u.protocol {
+                config_engine::UpstreamProtocol::Udp => dns_protocol::DnsProtocol::Udp,
+                config_engine::UpstreamProtocol::Tcp => dns_protocol::DnsProtocol::Tcp,
+                config_engine::UpstreamProtocol::Tls => dns_protocol::DnsProtocol::DoT,
+                config_engine::UpstreamProtocol::Https => dns_protocol::DnsProtocol::DoH,
+                config_engine::UpstreamProtocol::Quic => dns_protocol::DnsProtocol::DoQ,
+                config_engine::UpstreamProtocol::Dnscrypt => dns_protocol::DnsProtocol::Udp,
+            };
+            let address: SocketAddr = u.address.parse()
+                .unwrap_or_else(|_| SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::new(0, 0, 0, 0)), 53));
+            ResolverUpstreamConfig {
+                name: u.address.clone(),
+                protocol,
+                address,
+                hostname: None,
+                tls_config: None,
+                http_config: None,
+                bootstrap: u.bootstrap.iter().map(|ip| SocketAddr::new(*ip, 53)).collect(),
+                timeout: Duration::from_secs(5),
+                weight: u.weight,
+                tags: Vec::new(),
+            }
+        }).collect();
+        
+        let strategy = match cfg.dns.upstream_selection {
+            config_engine::UpstreamSelection::Parallel => UpstreamSelectionStrategy::Parallel,
+            config_engine::UpstreamSelection::Fastest => UpstreamSelectionStrategy::Fastest,
+            config_engine::UpstreamSelection::Random => UpstreamSelectionStrategy::Random,
+            config_engine::UpstreamSelection::Ordered => UpstreamSelectionStrategy::Sequential,
+        };
+        
+        ResolverConfig {
+            upstreams,
+            strategy,
+            cache,
+            timeout: Duration::from_secs(5),
+            max_concurrent: 10,
+            retries: 3,
+            retry_delay: Duration::from_secs(1),
+            enable_dnssec: cfg.dns.enable_dnssec,
+            dnssec_config: DnssecConfig {
+                enabled: cfg.dns.enable_dnssec,
+                validate: true,
+                strict: false,
+                trust_anchors: Vec::new(),
+                root_keys: Vec::new(),
+            },
+        }
+    }
+    
     /// Process a DNS query through the full pipeline
     pub async fn process(&self, request: Message, context: QueryContext) -> Result<Message> {
         let start = Instant::now();
         self.stats.total_queries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         
-        // Get client policy
-        let policy = self.policy_engine.get_policy(&context).await;
+        // Extract logging data before context is moved
+        let log_protocol = context.protocol;
+        let log_client_id = context.client_ids.first().map(|id| id.value.clone());
+        let log_tags = context.client_tags.clone();
         
+        // Get client policy
+        let client_ids: Vec<String> = context.client_ids.iter().map(|id| id.value.clone()).collect();
+        let policy = self.policy_engine.get_policy(&client_ids, &context.client_tags);
+
+        // Capture request query info before request is moved into the pipeline
+        let request_domain = request.queries.iter().next().map(|q| q.name.to_string()).unwrap_or_default();
+        let request_qtype = request.queries.iter().next().map(|q| q.query_type).unwrap_or(RecordType::A);
+        let request_client_ip = request.queries.iter().next()
+            .and_then(|q| q.name.to_string().parse::<IpAddr>().ok())
+            .map(|ip| ip.to_string())
+            .unwrap_or_else(|| "0.0.0.0".to_string());
+        let request_id = request.metadata.id;
+        let request_recursion_desired = request.metadata.recursion_desired;
+        let request_queries: Vec<hickory_proto::op::Query> = request.queries.iter().cloned().collect();
+
         // Run pipeline
         let result = self.pipeline.run(request, context, policy).await?;
         
@@ -136,8 +205,60 @@ impl DnsEngine {
         let latency = start.elapsed().as_millis() as u64;
         self.stats.total_latency_ms.fetch_add(latency, std::sync::atomic::Ordering::Relaxed);
         
+        // Build log entry from result
+        let (domain, qtype, blocked, from_cache, rcode) = match &result {
+            crate::QueryResult::Cached(msg) => (
+                msg.queries.iter().next().map(|q| q.name.to_string()).unwrap_or_default(),
+                msg.queries.iter().next().map(|q| q.query_type).unwrap_or(RecordType::A),
+                false,
+                true,
+                u16::from(msg.metadata.response_code),
+            ),
+            crate::QueryResult::Resolved(msg) => (
+                msg.queries.iter().next().map(|q| q.name.to_string()).unwrap_or_default(),
+                msg.queries.iter().next().map(|q| q.query_type).unwrap_or(RecordType::A),
+                false,
+                false,
+                u16::from(msg.metadata.response_code),
+            ),
+            crate::QueryResult::Blocked(msg) => (
+                msg.queries.iter().next().map(|q| q.name.to_string()).unwrap_or_default(),
+                msg.queries.iter().next().map(|q| q.query_type).unwrap_or(RecordType::A),
+                true,
+                false,
+                u16::from(msg.metadata.response_code),
+            ),
+            crate::QueryResult::Rewritten(msg) => (
+                msg.queries.iter().next().map(|q| q.name.to_string()).unwrap_or_default(),
+                msg.queries.iter().next().map(|q| q.query_type).unwrap_or(RecordType::A),
+                false,
+                false,
+                u16::from(msg.metadata.response_code),
+            ),
+            crate::QueryResult::Error(rc) => (
+                request_domain,
+                request_qtype,
+                true,
+                false,
+                u16::from(*rc),
+            ),
+        };
+        
+        let log_entry = query_logger::QueryLogEntry::new(
+            request_client_ip,
+            domain,
+            qtype,
+            rcode,
+            latency,
+            from_cache,
+            blocked,
+            log_protocol,
+            log_client_id,
+            log_tags,
+        );
+        
         // Log query
-        if let Err(e) = self.query_logger.log(&result, &context, latency).await {
+        if let Err(e) = self.query_logger.log(&log_entry).await {
             warn!("Failed to log query: {}", e);
         }
         
@@ -147,21 +268,21 @@ impl DnsEngine {
             crate::QueryResult::Resolved(msg) => msg,
             crate::QueryResult::Blocked(msg) => msg,
             crate::QueryResult::Rewritten(msg) => msg,
-            crate::QueryResult::Error(rcode) => Self::build_error_response(&request, rcode),
+            crate::QueryResult::Error(rcode) => Self::build_error_response(request_id, &request_queries, request_recursion_desired, rcode),
         };
         
         Ok(response)
     }
     
-    fn build_error_response(request: &Message, rcode: ResponseCode) -> Message {
-        let mut response = Message::new();
-        response.set_id(request.id());
-        response.set_message_type(hickory_proto::op::MessageType::Response);
-        response.set_response_code(rcode);
-        response.set_recursion_desired(request.recursion_desired());
-        response.set_recursion_available(true);
+    fn build_error_response(id: u16, queries: &[hickory_proto::op::Query], recursion_desired: bool, rcode: ResponseCode) -> Message {
+        let mut response = Message::new(id, MessageType::Response, OpCode::Query);
+        response.metadata.id = id;
+        response.metadata.message_type = MessageType::Response;
+        response.metadata.response_code = rcode;
+        response.metadata.recursion_desired = recursion_desired;
+        response.metadata.recursion_available = true;
         
-        for question in request.queries() {
+        for question in queries.iter() {
             response.add_query(question.clone());
         }
         
@@ -190,17 +311,6 @@ impl DnsEngine {
         // Update config
         *self.config.write() = config.clone();
         
-        // Reload filter engine
-        self.filter_engine.clear();
-        for list in &config.filtering.filter_lists {
-            if let Some(url) = &list.url {
-                self.filter_engine.add_list_from_url(&list.name, url).await?;
-            }
-        }
-        for rule in &config.filtering.custom_rules {
-            self.filter_engine.add_rule(&rule)?;
-        }
-        
         // Update policy engine
         self.policy_engine.reload(config.clone());
         
@@ -218,12 +328,11 @@ mod tests {
     
     #[test]
     fn test_build_error_response() {
-        let mut request = Message::new();
-        request.set_id(1234);
-        
-        let response = DnsEngine::build_error_response(&request, ResponseCode::ServFail);
-        
-        assert_eq!(response.id(), 1234);
-        assert_eq!(response.response_code(), ResponseCode::ServFail);
+        let request = Message::new(1234, MessageType::Query, OpCode::Query);
+
+        let response = DnsEngine::build_error_response(1234, &request.queries, true, ResponseCode::ServFail);
+
+        assert_eq!(response.metadata.id, 1234);
+        assert_eq!(response.metadata.response_code, ResponseCode::ServFail);
     }
 }

@@ -5,20 +5,19 @@
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::net::{IpAddr, SocketAddr};
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
-use anyhow::{Context, Result};
 use dashmap::DashMap;
-use hickory_proto::rr::{Name, RData, Record, RecordType};
-use hickory_proto::serialize::binary::{BinDecodable, BinDecoder, BinEncodable};
-use parking_lot::RwLock;
+use hickory_proto::rr::{Name, RData, Record, RecordData, RecordType};
+use hickory_proto::rr::rdata::{A, AAAA, CNAME, MX, NS, NULL, PTR, SOA, TXT};
+use hickory_proto::serialize::binary::{BinDecoder, BinEncoder, BinEncodable, BinDecodable};
 use quick_cache::sync::Cache as QuickCache;
 use serde::{Deserialize, Serialize};
-use tracing::{debug, trace};
+use tracing::debug;
 
-use crate::ttl::{TtlEntry, TtlPolicy};
+use crate::ttl::TtlPolicy;
 
 /// DNS Cache Key - includes all factors that make a DNS response unique
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
@@ -121,7 +120,7 @@ impl DnsCacheEntry {
         let elapsed = SystemTime::now()
             .duration_since(self.cached_at)
             .unwrap_or(Duration::MAX);
-        
+
         let effective_ttl = ttl_policy.effective_ttl(self.original_ttl, self.is_negative);
         elapsed >= Duration::from_secs(effective_ttl as u64)
     }
@@ -131,10 +130,10 @@ impl DnsCacheEntry {
         let elapsed = SystemTime::now()
             .duration_since(self.cached_at)
             .unwrap_or(Duration::MAX);
-        
+
         let effective_ttl = ttl_policy.effective_ttl(self.original_ttl, self.is_negative);
         let elapsed_secs = elapsed.as_secs() as u32;
-        
+
         if elapsed_secs >= effective_ttl {
             0
         } else {
@@ -151,7 +150,7 @@ impl DnsCacheEntry {
         let elapsed = SystemTime::now()
             .duration_since(self.cached_at)
             .unwrap_or(Duration::MAX);
-        
+
         let stale_ttl = ttl_policy.stale_ttl.unwrap_or(ttl_policy.max_ttl);
         elapsed < Duration::from_secs(stale_ttl as u64)
     }
@@ -159,10 +158,10 @@ impl DnsCacheEntry {
     /// Get records with adjusted TTL for response
     pub fn records_with_ttl(&self, ttl_policy: &TtlPolicy) -> Vec<Record> {
         let remaining_ttl = self.remaining_ttl(ttl_policy);
-        
+
         self.records.iter().map(|cr| {
             let mut record = cr.to_record();
-            record.set_ttl(remaining_ttl);
+            record.ttl = remaining_ttl;
             record
         }).collect()
     }
@@ -180,15 +179,18 @@ pub struct CachedRecord {
 
 impl From<Record> for CachedRecord {
     fn from(record: Record) -> Self {
-        let mut rdata = Vec::new();
-        record.emit(&mut rdata).unwrap_or_default();
-        
+        let mut rdata_buf = Vec::new();
+        let mut encoder = BinEncoder::new(&mut rdata_buf);
+        record.data.emit(&mut encoder).unwrap_or_default();
+
+        let record_type = record.data.record_type();
+
         Self {
-            name: record.name().to_string(),
-            record_type: record.record_type().into(),
-            record_class: record.dns_class().into(),
-            ttl: record.ttl(),
-            rdata,
+            name: record.name.to_string(),
+            record_type: record_type.into(),
+            record_class: record.dns_class.into(),
+            ttl: record.ttl,
+            rdata: rdata_buf,
         }
     }
 }
@@ -196,91 +198,132 @@ impl From<Record> for CachedRecord {
 impl CachedRecord {
     fn to_record(&self) -> Record {
         // Decode RData from wire format
-        let name = self.name.parse().unwrap_or_else(|_| Name::root());
+        let name: Name = self.name.parse().unwrap_or_else(|_| Name::root());
         let mut decoder = BinDecoder::new(&self.rdata);
-        let rdata = match RecordType::from(self.record_type) {
-            RecordType::A => RData::A(decoder.read_ipv4_addr().unwrap_or_default()),
-            RecordType::AAAA => RData::AAAA(decoder.read_ipv6_addr().unwrap_or_default()),
-            RecordType::CNAME => RData::CNAME(Name::read(&mut decoder).unwrap_or_else(|_| Name::root())),
-            RecordType::TXT => {
-                let txt_data = decoder.read_txt().unwrap_or_default();
-                RData::TXT(txt_data)
+        let record_type = RecordType::from(self.record_type);
+        let rdata = match record_type {
+            RecordType::A => {
+                let addr_bytes: [u8; 4] = decoder
+                    .read_vec(4)
+                    .ok()
+                    .map(|r| r.unverified())
+                    .unwrap_or_default()
+                    .try_into()
+                    .unwrap_or([0, 0, 0, 0]);
+                RData::A(A(Ipv4Addr::from(addr_bytes)))
             }
-            RecordType::NS => RData::NS(Name::read(&mut decoder).unwrap_or_else(|_| Name::root())),
+            RecordType::AAAA => {
+                let addr_bytes: [u8; 16] = decoder
+                    .read_vec(16)
+                    .ok()
+                    .map(|r| r.unverified())
+                    .unwrap_or_default()
+                    .try_into()
+                    .unwrap_or([0; 16]);
+                RData::AAAA(AAAA(Ipv6Addr::from(addr_bytes)))
+            }
+            RecordType::CNAME => {
+                let cname_name = Name::read(&mut decoder).unwrap_or_else(|_| Name::root());
+                RData::CNAME(CNAME(cname_name))
+            }
+            RecordType::TXT => {
+                let mut txt_chunks: Vec<String> = Vec::new();
+                while decoder.index() < decoder.len() {
+                    let len = decoder
+                        .read_u8()
+                        .ok()
+                        .map(|r| r.unverified() as usize)
+                        .unwrap_or(0);
+                    if len == 0 {
+                        break;
+                    }
+                    let chunk_bytes: Vec<u8> = decoder
+                        .read_vec(len)
+                        .ok()
+                        .map(|r| r.unverified())
+                        .unwrap_or_default();
+                    if let Ok(chunk_str) = std::str::from_utf8(&chunk_bytes) {
+                        txt_chunks.push(chunk_str.to_string());
+                    }
+                }
+                match TXT::try_new(txt_chunks.into_iter().map(|s| s.into_bytes().into_boxed_slice())) {
+                    Ok(txt) => RData::TXT(txt),
+                    Err(_) => RData::NULL(NULL::with(vec![])),
+                }
+            }
+            RecordType::NS => {
+                let ns_name = Name::read(&mut decoder).unwrap_or_else(|_| Name::root());
+                RData::NS(NS(ns_name))
+            }
             RecordType::MX => {
-                let pref = decoder.read_u16().unwrap_or(0);
+                let pref = decoder
+                    .read_u16()
+                    .ok()
+                    .map(|r| r.unverified())
+                    .unwrap_or(0);
                 let exch = Name::read(&mut decoder).unwrap_or_else(|_| Name::root());
-                RData::MX(pref, exch)
+                RData::MX(MX::new(pref, exch))
             }
             RecordType::SOA => {
                 let mname = Name::read(&mut decoder).unwrap_or_else(|_| Name::root());
                 let rname = Name::read(&mut decoder).unwrap_or_else(|_| Name::root());
-                let serial = decoder.read_u32().unwrap_or(0);
-                let refresh = decoder.read_u32().unwrap_or(0);
-                let retry = decoder.read_u32().unwrap_or(0);
-                let expire = decoder.read_u32().unwrap_or(0);
-                let minimum = decoder.read_u32().unwrap_or(0);
-                RData::SOA(mname, rname, serial, refresh, retry, expire, minimum)
+                let serial = decoder
+                    .read_u32()
+                    .ok()
+                    .map(|r| r.unverified())
+                    .unwrap_or(0);
+                let refresh = decoder
+                    .read_u32()
+                    .ok()
+                    .map(|r| r.unverified() as i32)
+                    .unwrap_or(0);
+                let retry = decoder
+                    .read_u32()
+                    .ok()
+                    .map(|r| r.unverified() as i32)
+                    .unwrap_or(0);
+                let expire = decoder
+                    .read_u32()
+                    .ok()
+                    .map(|r| r.unverified() as i32)
+                    .unwrap_or(0);
+                let minimum = decoder
+                    .read_u32()
+                    .ok()
+                    .map(|r| r.unverified())
+                    .unwrap_or(0);
+                RData::SOA(SOA::new(mname, rname, serial, refresh, retry, expire, minimum))
             }
-            RecordType::PTR => RData::PTR(Name::read(&mut decoder).unwrap_or_else(|_| Name::root())),
-            _ => RData::NULL(hickory_proto::rr::rdata::NULL::default()),
+            RecordType::PTR => {
+                let ptr_name = Name::read(&mut decoder).unwrap_or_else(|_| Name::root());
+                RData::PTR(PTR(ptr_name))
+            }
+            _ => {
+                let remaining = decoder.len() - decoder.index();
+                let null_data: Vec<u8> = decoder
+                    .read_vec(remaining)
+                    .ok()
+                    .map(|r| r.unverified())
+                    .unwrap_or_default();
+                RData::NULL(NULL::with(null_data))
+            }
         };
 
-        Record::from_rdata(name, self.record_class.into(), self.ttl, rdata)
-    }
-}
-
-/// TTL Policy for cache behavior
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TtlPolicy {
-    /// Minimum TTL to enforce
-    pub min_ttl: u32,
-    /// Maximum TTL to enforce
-    pub max_ttl: u32,
-    /// TTL for negative responses (NXDOMAIN, NODATA)
-    pub negative_ttl: u32,
-    /// Enable serve-stale (RFC 8767)
-    pub serve_stale_enabled: bool,
-    /// Maximum stale TTL (how long to serve expired entries)
-    pub stale_ttl: Option<u32>,
-    /// TTL for CNAME chains
-    pub cname_ttl: u32,
-}
-
-impl Default for TtlPolicy {
-    fn default() -> Self {
-        Self {
-            min_ttl: 1,           // 1 second minimum
-            max_ttl: 86400,       // 24 hours maximum
-            negative_ttl: 300,    // 5 minutes for negative responses
-            serve_stale_enabled: true,
-            stale_ttl: Some(86400), // 24 hours stale
-            cname_ttl: 3600,      // 1 hour for CNAME
-        }
-    }
-}
-
-impl TtlPolicy {
-    /// Calculate effective TTL for a response
-    pub fn effective_ttl(&self, original_ttl: u32, is_negative: bool) -> u32 {
-        if is_negative {
-            return self.negative_ttl.clamp(self.min_ttl, self.max_ttl);
-        }
-        
-        original_ttl.clamp(self.min_ttl, self.max_ttl)
+        Record::from_rdata(name, self.ttl, rdata)
     }
 }
 
 /// Weighter for QuickCache - estimates size of cache entry
+#[derive(Clone)]
 struct CacheEntryWeighter;
 
-impl quick_cache::Weighter<DnsCacheEntry> for CacheEntryWeighter {
-    fn weight(&self, entry: &DnsCacheEntry) -> usize {
+impl quick_cache::Weighter<DnsCacheKey, DnsCacheEntry> for CacheEntryWeighter {
+    fn weight(&self, _key: &DnsCacheKey, entry: &DnsCacheEntry) -> u64 {
         // Estimate memory size of entry
         let records_size: usize = entry.records.iter()
             .map(|r| r.rdata.len() + 100) // approximate
             .sum();
-        records_size + 512 // base overhead
+        (records_size + 512) as u64 // base overhead
     }
 }
 
@@ -309,7 +352,7 @@ struct CacheShard {
 impl CacheShard {
     fn new(max_size: usize) -> Self {
         Self {
-            cache: QuickCache::with_weighter(max_size, CacheEntryWeighter),
+            cache: QuickCache::with_weighter(max_size, 0, CacheEntryWeighter),
             max_size,
         }
     }
@@ -331,7 +374,7 @@ impl CacheStats {
         let hits = self.hits.load(std::sync::atomic::Ordering::Relaxed);
         let misses = self.misses.load(std::sync::atomic::Ordering::Relaxed);
         let total = hits + misses;
-        
+
         if total == 0 {
             0.0
         } else {
@@ -346,7 +389,7 @@ impl DnsCache {
         // Ensure num_shards is power of 2
         let num_shards = num_shards.next_power_of_two();
         let shard_size = (max_size / num_shards).max(1000);
-        
+
         let shards = (0..num_shards)
             .map(|_| CacheShard::new(shard_size))
             .collect();
@@ -389,7 +432,7 @@ impl DnsCache {
         // Check positive cache
         let shard_idx = self.shard_index(key);
         let shard = &self.shards[shard_idx];
-        
+
         if let Some(entry) = shard.cache.get(key) {
             if !entry.is_expired(&self.ttl_policy) {
                 self.stats.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -409,15 +452,15 @@ impl DnsCache {
     /// Insert an entry into the cache
     pub fn insert(&self, key: DnsCacheKey, entry: DnsCacheEntry) {
         self.stats.insertions.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        
+
         let shard_idx = self.shard_index(&key);
         let shard = &self.shards[shard_idx];
-        
+
         // Check if we need to evict
         if shard.cache.len() >= shard.max_size {
             self.stats.evictions.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
-        
+
         if entry.is_negative {
             self.negative_cache.insert(key, entry);
         } else {
@@ -429,7 +472,7 @@ impl DnsCache {
     pub fn remove(&self, key: &DnsCacheKey) -> bool {
         let shard_idx = self.shard_index(key);
         let shard = &self.shards[shard_idx];
-        
+
         let removed = shard.cache.remove(key).is_some() || self.negative_cache.remove(key).is_some();
         removed
     }
@@ -477,7 +520,7 @@ impl DnsCache {
     pub fn prefetch(&self, keys: Vec<DnsCacheKey>) {
         // In a real implementation, this would trigger upstream lookups
         // For now, just log
-        tracing::debug!("Prefetch requested for {} keys", keys.len());
+        debug!("Prefetch requested for {} keys", keys.len());
     }
 
     /// Get cache size info
@@ -485,7 +528,7 @@ impl DnsCache {
         let positive: usize = self.shards.iter().map(|s| s.cache.len()).sum();
         let negative = self.negative_cache.len();
         let max_positive: usize = self.shards.iter().map(|s| s.max_size).sum();
-        
+
         CacheSizeInfo {
             positive_entries: positive,
             negative_entries: negative,
@@ -521,6 +564,7 @@ pub struct CacheSizeInfo {
 mod tests {
     use super::*;
     use hickory_proto::rr::{Name, RecordType};
+    use std::net::Ipv4Addr;
 
     #[test]
     fn test_cache_key_creation() {
@@ -535,7 +579,7 @@ mod tests {
         let key1 = DnsCacheKey::simple("example.com", RecordType::A);
         let key2 = DnsCacheKey::simple("example.com", RecordType::A);
         let key3 = DnsCacheKey::simple("test.com", RecordType::A);
-        
+
         assert_eq!(key1, key2);
         assert_ne!(key1, key3);
     }
@@ -543,12 +587,12 @@ mod tests {
     #[test]
     fn test_ttl_policy() {
         let policy = TtlPolicy::default();
-        
+
         // Positive response
         assert_eq!(policy.effective_ttl(3600, false), 3600);
         assert_eq!(policy.effective_ttl(10, false), policy.min_ttl);
         assert_eq!(policy.effective_ttl(100000, false), policy.max_ttl);
-        
+
         // Negative response
         assert_eq!(policy.effective_ttl(0, true), policy.negative_ttl);
     }
@@ -556,17 +600,17 @@ mod tests {
     #[test]
     fn test_cache_basic() {
         let cache = DnsCache::new(1000, 4, TtlPolicy::default());
-        
+
         let key = DnsCacheKey::simple("example.com", RecordType::A);
         let entry = DnsCacheEntry::new(Vec::new(), 3600, false, false, None);
-        
+
         // Insert
         cache.insert(key.clone(), entry);
-        
+
         // Get
         let result = cache.get(&key);
         assert!(result.is_some());
-        
+
         // Stats
         let stats = cache.stats();
         assert_eq!(stats.hits, 1);
@@ -576,12 +620,12 @@ mod tests {
     #[test]
     fn test_cache_miss() {
         let cache = DnsCache::default();
-        
+
         let key = DnsCacheKey::simple("nonexistent.com", RecordType::A);
         let result = cache.get(&key);
-        
+
         assert!(result.is_none());
-        
+
         let stats = cache.stats();
         assert_eq!(stats.hits, 0);
         assert_eq!(stats.misses, 1);
@@ -590,15 +634,15 @@ mod tests {
     #[test]
     fn test_negative_cache() {
         let cache = DnsCache::default();
-        
+
         let key = DnsCacheKey::simple("nxdomain.com", RecordType::A);
         let entry = DnsCacheEntry::new(Vec::new(), 300, false, true, Some(3)); // NXDOMAIN
-        
+
         cache.insert(key.clone(), entry);
-        
+
         let result = cache.get(&key);
         assert!(result.is_some());
-        
+
         let stats = cache.stats();
         assert_eq!(stats.negative_hits, 1);
     }
@@ -606,7 +650,7 @@ mod tests {
     #[test]
     fn test_ttl_policy_defaults() {
         let policy = TtlPolicy::default();
-        
+
         assert_eq!(policy.min_ttl, 1);
         assert_eq!(policy.max_ttl, 86400);
         assert_eq!(policy.negative_ttl, 300);
@@ -617,14 +661,14 @@ mod tests {
     #[test]
     fn test_cache_sharding() {
         let cache = DnsCache::new(10000, 16, TtlPolicy::default());
-        
+
         // Insert many entries
         for i in 0..1000 {
             let key = DnsCacheKey::simple(&format!("test{}.com", i), RecordType::A);
             let entry = DnsCacheEntry::new(Vec::new(), 3600, false, false, None);
             cache.insert(key, entry);
         }
-        
+
         let stats = cache.stats();
         assert_eq!(stats.insertions, 1000);
         assert!(stats.total_entries > 0);
@@ -633,13 +677,13 @@ mod tests {
     #[test]
     fn test_cache_clear() {
         let cache = DnsCache::default();
-        
+
         let key = DnsCacheKey::simple("example.com", RecordType::A);
         let entry = DnsCacheEntry::new(Vec::new(), 3600, false, false, None);
-        
+
         cache.insert(key.clone(), entry);
         cache.clear();
-        
+
         let result = cache.get(&key);
         assert!(result.is_none());
     }
@@ -647,13 +691,13 @@ mod tests {
     #[test]
     fn test_cache_remove() {
         let cache = DnsCache::default();
-        
+
         let key = DnsCacheKey::simple("example.com", RecordType::A);
         let entry = DnsCacheEntry::new(Vec::new(), 3600, false, false, None);
-        
+
         cache.insert(key.clone(), entry);
         assert!(cache.get(&key).is_some());
-        
+
         cache.remove(&key);
         assert!(cache.get(&key).is_none());
     }
@@ -661,26 +705,26 @@ mod tests {
     #[test]
     fn test_cache_stats() {
         let cache = DnsCache::default();
-        
+
         // Insert some entries
         for i in 0..10 {
             let key = DnsCacheKey::simple(&format!("test{}.com", i), RecordType::A);
             let entry = DnsCacheEntry::new(Vec::new(), 3600, false, false, None);
             cache.insert(key, entry);
         }
-        
+
         // Hit some
         for i in 0..5 {
             let key = DnsCacheKey::simple(&format!("test{}.com", i), RecordType::A);
             cache.get(&key);
         }
-        
+
         // Miss some
         for i in 10..15 {
             let key = DnsCacheKey::simple(&format!("miss{}.com", i), RecordType::A);
             cache.get(&key);
         }
-        
+
         let stats = cache.stats();
         assert_eq!(stats.hits, 5);
         assert_eq!(stats.misses, 5);
@@ -690,12 +734,12 @@ mod tests {
     #[test]
     fn test_negative_cache_entry() {
         let cache = DnsCache::default();
-        
+
         let key = DnsCacheKey::simple("nxdomain.test", RecordType::A);
         let entry = DnsCacheEntry::new(Vec::new(), 300, false, true, Some(3));
-        
+
         cache.insert(key.clone(), entry);
-        
+
         let result = cache.get(&key);
         assert!(result.is_some());
         assert!(result.unwrap().is_negative);
@@ -704,13 +748,13 @@ mod tests {
     #[test]
     fn test_cache_size_info() {
         let cache = DnsCache::new(10000, 8, TtlPolicy::default());
-        
+
         for i in 0..100 {
             let key = DnsCacheKey::simple(&format!("test{}.com", i), RecordType::A);
             let entry = DnsCacheEntry::new(Vec::new(), 3600, false, false, None);
             cache.insert(key, entry);
         }
-        
+
         let info = cache.size_info();
         assert_eq!(info.positive_entries, 100);
         assert_eq!(info.num_shards, 8);
@@ -719,26 +763,25 @@ mod tests {
     #[test]
     fn test_cached_record_roundtrip() {
         use hickory_proto::rr::{RData, Record};
-        
+
         // Create a test record
         let record = Record::from_rdata(
             "example.com".parse().unwrap(),
-            1, // IN
             3600,
-            RData::A("192.0.2.1".parse().unwrap()),
+            RData::A(A(Ipv4Addr::new(192, 0, 2, 1))),
         );
-        
+
         // Convert to cached record
         let cached = CachedRecord::from(record.clone());
-        
+
         // Convert back
         let decoded = cached.to_record();
-        
-        assert_eq!(decoded.name().to_string(), "example.com.");
+
+        assert_eq!(decoded.name.to_string(), "example.com.");
         assert_eq!(decoded.record_type(), RecordType::A);
-        assert_eq!(decoded.ttl(), 3600);
-        
-        if let RData::A(ip) = decoded.data() {
+        assert_eq!(decoded.ttl, 3600);
+
+        if let RData::A(ip) = &decoded.data {
             assert_eq!(ip.to_string(), "192.0.2.1");
         } else {
             panic!("Expected A record");

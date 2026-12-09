@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use chrono::Datelike;
 
 /// Client policy evaluated at query time
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -14,6 +15,8 @@ pub struct ClientPolicy {
     pub parental_control: bool,
     /// Enable safe search
     pub safe_search: bool,
+    /// Enable response caching
+    pub enable_cache: bool,
     /// Blocked services by name
     pub blocked_services: Vec<String>,
     /// Allowed domains (exceptions)
@@ -162,6 +165,7 @@ impl Default for ClientPolicy {
             filtering: true,
             parental_control: false,
             safe_search: false,
+            enable_cache: true,
             blocked_services: Vec::new(),
             allowed_domains: Vec::new(),
             blocked_domains: Vec::new(),

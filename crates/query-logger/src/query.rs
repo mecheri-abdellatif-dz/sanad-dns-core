@@ -3,8 +3,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use hickory_proto::rr::RecordType;
-use config_engine::QueryLogConfig;
-use dns_engine::{DnsProtocol, QueryResult};
+use dns_protocol::DnsProtocol;
 
 /// Query log entry
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -38,62 +37,31 @@ pub struct QueryLogEntry {
 }
 
 impl QueryLogEntry {
-    /// Create from query result
-    pub fn from_result(
-        result: &QueryResult,
-        context: &dns_engine::context::QueryContext,
+    /// Create a new query log entry
+    pub fn new(
+        client_ip: String,
+        domain: String,
+        qtype: RecordType,
+        rcode: u16,
         latency_ms: u64,
+        from_cache: bool,
+        blocked: bool,
+        protocol: DnsProtocol,
+        client_id: Option<String>,
+        tags: Vec<String>,
     ) -> Self {
-        let (domain, qtype, blocked, from_cache, rcode) = match result {
-            QueryResult::Cached(msg) => (
-                msg.queries().next().map(|q| q.name().to_string()).unwrap_or_default(),
-                msg.queries().next().map(|q| q.query_type()).unwrap_or(RecordType::A),
-                false,
-                true,
-                msg.response_code() as u16,
-            ),
-            QueryResult::Resolved(msg) => (
-                msg.queries().next().map(|q| q.name().to_string()).unwrap_or_default(),
-                msg.queries().next().map(|q| q.query_type()).unwrap_or(RecordType::A),
-                false,
-                false,
-                msg.response_code() as u16,
-            ),
-            QueryResult::Blocked(msg) => (
-                msg.queries().next().map(|q| q.name().to_string()).unwrap_or_default(),
-                msg.queries().next().map(|q| q.query_type()).unwrap_or(RecordType::A),
-                true,
-                false,
-                msg.response_code() as u16,
-            ),
-            QueryResult::Rewritten(msg) => (
-                msg.queries().next().map(|q| q.name().to_string()).unwrap_or_default(),
-                msg.queries().next().map(|q| q.query_type()).unwrap_or(RecordType::A),
-                false,
-                false,
-                msg.response_code() as u16,
-            ),
-            QueryResult::Error(rc) => (
-                context.query.queries().next().map(|q| q.name().to_string()).unwrap_or_default(),
-                context.query.queries().next().map(|q| q.query_type()).unwrap_or(RecordType::A),
-                true,
-                false,
-                *rc as u16,
-            ),
-        };
-        
         Self {
             timestamp: Utc::now(),
-            client_ip: context.client_addr.ip().to_string(),
+            client_ip,
             domain,
             qtype,
             rcode,
             latency_ms,
             from_cache,
             blocked,
-            protocol: context.protocol,
-            client_id: context.client_ids.first().map(|id| id.value.clone()),
-            tags: context.client_tags.clone(),
+            protocol,
+            client_id,
+            tags,
             upstream: None,
             dnssec_validated: None,
         }
@@ -126,21 +94,18 @@ mod tests {
     
     #[test]
     fn test_query_log_entry() {
-        let entry = QueryLogEntry {
-            timestamp: Utc::now(),
-            client_ip: "192.168.1.1".to_string(),
-            domain: "example.com".to_string(),
-            qtype: RecordType::A,
-            rcode: 0,
-            latency_ms: 50,
-            from_cache: true,
-            blocked: false,
-            protocol: DnsProtocol::Udp,
-            client_id: None,
-            tags: Vec::new(),
-            upstream: None,
-            dnssec_validated: None,
-        };
+        let entry = QueryLogEntry::new(
+            "192.168.1.1".to_string(),
+            "example.com".to_string(),
+            RecordType::A,
+            0,
+            50,
+            true,
+            false,
+            DnsProtocol::Udp,
+            None,
+            Vec::new(),
+        );
         
         assert_eq!(entry.domain, "example.com");
         assert_eq!(entry.qtype, RecordType::A);

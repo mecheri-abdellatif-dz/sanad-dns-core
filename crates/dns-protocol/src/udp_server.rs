@@ -3,22 +3,17 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use tokio::net::UdpSocket;
-use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
+use tokio_util::codec::Decoder;
 use tracing::{debug, error, info, warn};
 use hickory_proto::op::Message;
 
-use crate::{DnsProtocol, DnsRequest, DnsResponse, DnsServer, ServerHandle};
+use crate::{build_error_response, DnsProtocol, DnsRequest, DnsResponse, DnsServer, RequestHandler};
 use crate::codec::DnsUdpCodec;
-use crate::dns_message::{is_valid_query, build_error_response, ResponseCode};
-
-/// Request handler trait
-#[async_trait::async_trait]
-pub trait RequestHandler: Send + Sync {
-    async fn handle(&self, request: DnsRequest) -> DnsResponse;
-}
+use crate::dns_message::is_valid_query;
+use hickory_proto::op::ResponseCode;
 
 /// UDP Server configuration
 #[derive(Debug, Clone)]
@@ -130,8 +125,8 @@ impl DnsServer for UdpServer {
                                     let response_data = crate::dns_message::serialize_message(&response.message).unwrap_or_default();
                                     
                                     // Send response
-                                    if let Err(e) = socket.send_to(&response_data, response.client_addr).await {
-                                        warn!("Failed to send UDP response to {}: {}", response.client_addr, e);
+                                    if let Err(e) = socket.send_to(&response_data, client_addr).await {
+                                        warn!("Failed to send UDP response to {}: {}", client_addr, e);
                                     }
                                 });
                             }

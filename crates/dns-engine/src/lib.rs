@@ -11,6 +11,8 @@ pub mod engine;
 pub mod pipeline;
 pub mod context;
 
+pub use dns_protocol::DnsProtocol;
+
 use std::sync::Arc;
 use anyhow::Result;
 use hickory_proto::op::Message;

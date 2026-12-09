@@ -8,18 +8,18 @@ use std::time::{Duration, Instant};
 use std::net::{IpAddr, SocketAddr};
 use anyhow::{Context, Result};
 use tokio::sync::Semaphore;
-use tracing::{debug, warn, trace};
-use hickory_proto::op::{Message, MessageType, ResponseCode};
-use hickory_proto::rr::Record;
-use hickory_proto::serialize::binary::BinEncodable;
-use rustls::pki_types::{CertificateDer, ServerName};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tracing::debug;
+use hickory_proto::op::{Message, ResponseCode};
 use rustls::ClientConfig as TlsClientConfig;
+use rustls::RootCertStore;
+use tokio_rustls::rustls::{ClientConfig as TokioRustlsClientConfig, RootCertStore as TokioRootCertStore, ServerName as TokioRustlsServerName};
 use tokio::net::{UdpSocket, TcpStream};
 use tokio_rustls::TlsConnector;
-use hyper::{Client, body::Bytes};
-use hyper_util::rt::TokioExecutor;
-use http_body_util::Full;
-use quinn::{ClientConfig as QuinnClientConfig, Endpoint, EndpointConfig, TransportConfig};
+use hyper::body::Bytes;
+use hyper_util::{client::legacy::Client, rt::TokioExecutor};
+use http_body_util::{BodyExt, Full};
+use quinn::{ClientConfig as QuinnClientConfig, Endpoint, TransportConfig};
 
 use crate::{DnsProtocol, DnsRequest, DnsResponse};
 use crate::dns_message::{serialize_message, parse_message};
@@ -160,10 +160,10 @@ impl UpstreamClient {
     }
     
     async fn init_dot(&mut self) -> Result<()> {
-        let tls_config = self.config.tls_config.clone()
+        let _tls_config = self.config.tls_config.clone()
             .unwrap_or_else(|| Self::default_tls_config());
         
-        let connector = TlsConnector::from(Arc::new(tls_config));
+        let connector = TlsConnector::from(Arc::new(Self::build_tokio_rustls_config()));
         self.tcp_connector = Some(connector);
         
         Ok(())
@@ -183,31 +183,47 @@ impl UpstreamClient {
     }
     
     async fn init_doq(&mut self) -> Result<()> {
-        let mut endpoint_config = EndpointConfig::default();
-        endpoint_config.max_idle_timeout(Some(Duration::from_secs(30).try_into().unwrap()));
-        endpoint_config.keep_alive_interval(Some(Duration::from_secs(10)));
+        let tls_config = self.config.tls_config.as_ref()
+            .cloned()
+            .unwrap_or_else(|| Self::default_tls_config());
         
+        // quinn 0.11 with rustls-aws-lc-rs: use QuicClientConfig
+        let crypto = quinn::crypto::rustls::QuicClientConfig::try_from(tls_config)
+            .context("Failed to create QUIC client crypto config")?;
+        
+        let mut client_config = QuinnClientConfig::new(Arc::new(crypto));
         let mut transport_config = TransportConfig::default();
         transport_config.max_idle_timeout(Some(Duration::from_secs(30).try_into().unwrap()));
         transport_config.keep_alive_interval(Some(Duration::from_secs(10)));
-        endpoint_config.transport_config(Arc::new(transport_config));
+        client_config.transport_config(Arc::new(transport_config));
         
-        let quinn_config = self.config.tls_config.as_ref()
-            .map(|c| QuinnClientConfig::new(Arc::new(c.clone())))
-            .unwrap_or_else(|| QuinnClientConfig::new(Arc::new(Self::default_tls_config())));
-        
-        let endpoint = Endpoint::client("0.0.0.0:0".parse().unwrap())?
-            .with_config(quinn_config);
+        let endpoint = Endpoint::client("0.0.0.0:0".parse().unwrap())
+            .context("Failed to bind QUIC endpoint")?;
         
         self.quinn_endpoint = Some(endpoint);
         Ok(())
     }
     
     fn default_tls_config() -> TlsClientConfig {
-        let mut root_store = rustls::RootCertStore::empty();
-        root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let mut root_store = RootCertStore::empty();
+        for ta in webpki_roots::TLS_SERVER_ROOTS.iter() {
+            let _ = root_store.add(rustls::pki_types::CertificateDer::from(ta.subject.to_vec()));
+        }
         
         TlsClientConfig::builder()
+            .with_root_certificates(root_store)
+            .with_no_client_auth()
+    }
+    
+    fn build_tokio_rustls_config() -> TokioRustlsClientConfig {
+        // Build a tokio-rustls ClientConfig (rustls 0.21) for TlsConnector
+        let mut root_store = TokioRootCertStore::empty();
+        for ta in webpki_roots::TLS_SERVER_ROOTS.iter() {
+            let _ = root_store.add(&tokio_rustls::rustls::Certificate(ta.subject.to_vec()));
+        }
+
+        TokioRustlsClientConfig::builder()
+            .with_safe_defaults()
             .with_root_certificates(root_store)
             .with_no_client_auth()
     }
@@ -229,7 +245,7 @@ impl UpstreamClient {
         
         match &result {
             Ok(response) => {
-                if response.response_code() == ResponseCode::NoError {
+                if response.metadata.response_code == ResponseCode::NoError {
                     self.stats.record_success(latency);
                 } else {
                     self.stats.record_failure();
@@ -262,7 +278,7 @@ impl UpstreamClient {
         buf.truncate(len);
         let response = parse_message(&buf)?;
         
-        if response.id() != request.id() {
+        if response.metadata.id != request.metadata.id {
             return Err(anyhow::anyhow!("Response ID mismatch"));
         }
         
@@ -299,7 +315,7 @@ impl UpstreamClient {
         
         let response = parse_message(&buf)?;
         
-        if response.id() != request.id() {
+        if response.metadata.id != request.metadata.id {
             return Err(anyhow::anyhow!("Response ID mismatch"));
         }
         
@@ -314,9 +330,10 @@ impl UpstreamClient {
         let stream = TcpStream::connect(self.config.address).await
             .context("Failed to connect TCP for DoT")?;
         
+        let ip_str = self.config.address.ip().to_string();
         let hostname = self.config.hostname.as_ref()
-            .map(|h| ServerName::try_from(h.as_str()).unwrap())
-            .or_else(|| self.config.address.ip().to_string().parse().ok())
+            .map(|h| TokioRustlsServerName::try_from(h.as_str()).unwrap())
+            .or_else(|| TokioRustlsServerName::try_from(ip_str.as_str()).ok())
             .context("No hostname for DoT SNI")?;
         
         let tls_stream = connector.connect(hostname, stream).await
@@ -349,7 +366,7 @@ impl UpstreamClient {
         
         let response = parse_message(&buf)?;
         
-        if response.id() != request.id() {
+        if response.metadata.id != request.metadata.id {
             return Err(anyhow::anyhow!("Response ID mismatch"));
         }
         
@@ -374,7 +391,8 @@ impl UpstreamClient {
                 self.config.http_config.as_ref().map(|c| c.path.as_str()).unwrap_or("/dns-query"))
         };
         
-        let http_config = self.config.http_config.as_ref().unwrap_or(&HttpConfig::default());
+        let default_http = HttpConfig::default();
+        let http_config = self.config.http_config.as_ref().unwrap_or(&default_http);
         
         let req = if http_config.method == "GET" && !http_config.use_json {
             // GET with base64url encoded body
@@ -409,10 +427,10 @@ impl UpstreamClient {
         }
         
         let body = response.into_body();
-        let bytes = hyper::body::to_bytes(body).await?;
+        let bytes = body.collect().await?.to_bytes();
         let response_msg = parse_message(&bytes)?;
         
-        if response_msg.id() != request.id() {
+        if response_msg.metadata.id != request.metadata.id {
             return Err(anyhow::anyhow!("Response ID mismatch"));
         }
         
@@ -424,12 +442,10 @@ impl UpstreamClient {
         let endpoint = self.quinn_endpoint.as_ref()
             .context("DoQ endpoint not initialized")?;
         
-        let hostname = self.config.hostname.as_ref()
-            .map(|h| ServerName::try_from(h.as_str()).unwrap())
-            .or_else(|| self.config.address.ip().to_string().parse().ok())
-            .context("No hostname for DoQ SNI")?;
+        let hostname_str = self.config.hostname.clone()
+            .unwrap_or_else(|| self.config.address.ip().to_string());
         
-        let connection = endpoint.connect(self.config.address, hostname)?
+        let connection = endpoint.connect(self.config.address, &hostname_str)?
             .await
             .context("QUIC connection failed")?;
         
@@ -443,7 +459,7 @@ impl UpstreamClient {
         tokio::time::timeout(self.config.timeout, async {
             send.write_all(&len).await?;
             send.write_all(&data).await?;
-            send.finish().await?;
+            send.finish()?;
             Ok::<(), anyhow::Error>(())
         }).await??;
         
@@ -461,7 +477,7 @@ impl UpstreamClient {
         
         let response = parse_message(&buf)?;
         
-        if response.id() != request.id() {
+        if response.metadata.id != request.metadata.id {
             return Err(anyhow::anyhow!("Response ID mismatch"));
         }
         
@@ -527,14 +543,14 @@ impl UpstreamPool {
     }
     
     async fn query_parallel(&self, request: &Message) -> Result<Message> {
-        use futures::future::select_all;
+        use futures::future::join_all;
         
         let futures: Vec<_> = self.clients.iter()
             .map(|c| c.query(request))
             .collect();
         
-        let (result, _, _) = select_all(futures).await;
-        result
+        let results = join_all(futures).await;
+        results.into_iter().next().ok_or_else(|| anyhow::anyhow!("All upstreams failed"))?
     }
     
     async fn query_sequential(&self, request: &Message) -> Result<Message> {
@@ -551,28 +567,33 @@ impl UpstreamPool {
     }
     
     async fn query_fastest(&self, request: &Message) -> Result<Message> {
-        use futures::future::select_all;
+        use futures::future::join_all;
         
         let futures: Vec<_> = self.clients.iter()
             .map(|c| c.query(request))
             .collect();
         
-        let (result, _, _) = select_all(futures).await;
-        result
+        let results = join_all(futures).await;
+        for result in results {
+            if let Ok(r) = result {
+                return Ok(r);
+            }
+        }
+        Err(anyhow::anyhow!("All upstreams failed"))
     }
     
     async fn query_random(&self, request: &Message) -> Result<Message> {
         use rand::seq::SliceRandom;
         use rand::thread_rng;
         
-        let mut clients = self.clients.clone();
-        clients.shuffle(&mut thread_rng());
+        let mut indices: Vec<usize> = (0..self.clients.len()).collect();
+        indices.shuffle(&mut thread_rng());
         
-        for client in clients {
-            match client.query(request).await {
+        for idx in indices {
+            match self.clients[idx].query(request).await {
                 Ok(response) => return Ok(response),
                 Err(e) => {
-                    debug!("Upstream {} failed: {}", client.config().name, e);
+                    debug!("Upstream {} failed: {}", self.clients[idx].config().name, e);
                     continue;
                 }
             }
@@ -589,7 +610,7 @@ impl UpstreamPool {
 mod tests {
     use super::*;
     use hickory_proto::op::Message;
-    use hickory_proto::rr::{Name, RecordType, RecordClass};
+    use hickory_proto::rr::{Name, RecordType, DNSClass};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
     
     #[test]

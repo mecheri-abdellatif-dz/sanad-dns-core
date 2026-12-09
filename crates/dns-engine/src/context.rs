@@ -2,8 +2,9 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
-use hickory_proto::op::Message;
+use hickory_proto::op::{Message, MessageType, OpCode};
 use hickory_proto::rr::RecordType;
+use dns_protocol::dns_message::EcsOption;
 
 /// Query processing context
 #[derive(Debug, Clone)]
@@ -19,7 +20,7 @@ pub struct QueryContext {
     /// TLS verified
     pub tls_verified: bool,
     /// EDNS Client Subnet
-    pub ecs: Option<crate::dns_protocol::dns_message::EcsOption>,
+    pub ecs: Option<EcsOption>,
     /// Original query message
     pub query: Message,
     /// Timestamp
@@ -82,7 +83,7 @@ impl QueryContext {
     }
     
     /// Set ECS
-    pub fn with_ecs(mut self, ecs: crate::dns_protocol::dns_message::EcsOption) -> Self {
+    pub fn with_ecs(mut self, ecs: EcsOption) -> Self {
         self.ecs = Some(ecs);
         self
     }
@@ -108,7 +109,7 @@ impl Default for QueryContext {
         Self::new(
             "0.0.0.0:0".parse().unwrap(),
             super::DnsProtocol::Udp,
-            Message::new(),
+            Message::new(0, MessageType::Query, OpCode::Query),
         )
     }
 }
@@ -124,7 +125,7 @@ mod tests {
         let ctx = QueryContext::new(
             SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 1)), 12345),
             super::DnsProtocol::Udp,
-            Message::new(),
+            Message::new(0, MessageType::Query, OpCode::Query),
         );
         
         assert_eq!(ctx.client_addr.ip(), IpAddr::V4(Ipv4Addr::new(192, 168, 1, 1)));

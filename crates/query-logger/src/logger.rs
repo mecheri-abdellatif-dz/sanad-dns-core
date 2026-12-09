@@ -12,7 +12,6 @@ use crate::storage::QueryLogStorage;
 use crate::query::{QueryLogEntry, QueryLogParams};
 use crate::QueryLogStats;
 use config_engine::QueryLogConfig;
-use dns_engine::DnsEngine;
 
 /// Query Logger
 pub struct QueryLogger {
@@ -97,39 +96,24 @@ impl QueryLogger {
         })
     }
     
-    /// Log a query
-    pub async fn log(
-        &self,
-        result: &dns_engine::QueryResult,
-        context: &dns_engine::context::QueryContext,
-        latency_ms: u64,
-    ) -> Result<()> {
+    /// Log a query entry
+    pub async fn log(&self, entry: &QueryLogEntry) -> Result<()> {
         if !self.config.enabled {
             return Ok(());
         }
         
-        let entry = QueryLogEntry::from_result(result, context, latency_ms);
-        
         // Update stats
         self.stats.total_queries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        match result {
-            dns_engine::QueryResult::Blocked(_) => {
-                self.stats.blocked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            }
-            dns_engine::QueryResult::Cached(_) => {
-                self.stats.cached.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            }
-            dns_engine::QueryResult::Resolved(_) => {
-                self.stats.allowed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            }
-            dns_engine::QueryResult::Error(_) => {
-                self.stats.errors.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            }
-            _ => {}
+        if entry.blocked {
+            self.stats.blocked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        } else if entry.from_cache {
+            self.stats.cached.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        } else {
+            self.stats.allowed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         
         // Send to worker
-        if let Err(e) = self.tx.send(entry) {
+        if let Err(e) = self.tx.send(entry.clone()) {
             warn!("Failed to queue query log entry: {}", e);
         }
         

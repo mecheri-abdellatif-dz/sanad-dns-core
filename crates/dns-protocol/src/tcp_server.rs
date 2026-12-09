@@ -9,11 +9,11 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
-use hickory_proto::op::Message;
+use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
 
-use crate::{DnsProtocol, DnsRequest, DnsResponse, DnsServer};
+use crate::{build_error_response, DnsProtocol, DnsRequest, DnsResponse, DnsServer, RequestHandler};
 use crate::codec::DnsTcpCodec;
-use crate::dns_message::{is_valid_query, build_error_response, ResponseCode, serialize_message};
+use crate::dns_message::{is_valid_query, parse_message, serialize_message};
 
 /// TCP Server configuration
 #[derive(Debug, Clone)]
@@ -167,15 +167,13 @@ async fn handle_connection(
         tokio::time::timeout(config.request_timeout, stream.read_exact(&mut buf)).await
             .context("Read timeout")??;
         
-        // Parse message
-        let mut bytes = bytes::BytesMut::from(&buf[..]);
-        let request_msg = match codec.decode(&mut bytes) {
-            Ok(Some(msg)) => msg,
-            Ok(None) => continue,
+        // The two-byte length prefix was already consumed above.
+        let request_msg = match parse_message(&buf) {
+            Ok(msg) => msg,
             Err(e) => {
                 warn!("Failed to parse DNS query from {}: {}", client_addr, e);
                 let error_resp = build_error_response(
-                    &Message::new(), ResponseCode::FormErr
+                    &Message::new(0, MessageType::Response, OpCode::Query), ResponseCode::FormErr
                 );
                 send_response(&mut stream, &error_resp).await?;
                 continue;

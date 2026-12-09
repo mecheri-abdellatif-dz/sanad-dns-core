@@ -9,12 +9,12 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
 use tracing::{debug, error, info, warn};
-use rustls::ServerConfig;
-use hickory_proto::op::Message;
+use tokio_rustls::rustls::ServerConfig;
+use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
 
-use crate::{DnsProtocol, DnsRequest, DnsResponse, DnsServer};
+use crate::{build_error_response, DnsProtocol, DnsRequest, DnsResponse, DnsServer, RequestHandler};
 use crate::codec::DnsDotCodec;
-use crate::dns_message::{is_valid_query, build_error_response, ResponseCode, serialize_message};
+use crate::dns_message::{is_valid_query, parse_message, serialize_message};
 
 /// DoT Server configuration
 #[derive(Debug, Clone)]
@@ -143,8 +143,6 @@ async fn handle_dot_connection(
     handler: Arc<dyn crate::RequestHandler>,
     config: DotServerConfig,
 ) -> Result<()> {
-    let mut codec = DnsDotCodec;
-    
     loop {
         // Read length prefix
         let mut len_buf = [0u8; 2];
@@ -171,14 +169,12 @@ async fn handle_dot_connection(
         tokio::time::timeout(config.request_timeout, stream.read_exact(&mut buf)).await
             .context("Read timeout")??;
         
-        // Parse message
-        let mut bytes = bytes::BytesMut::from(&buf[..]);
-        let request_msg = match codec.decode(&mut bytes) {
-            Ok(Some(msg)) => msg,
-            Ok(None) => continue,
+        // The two-byte length prefix was already consumed above.
+        let request_msg = match parse_message(&buf) {
+            Ok(msg) => msg,
             Err(e) => {
                 warn!("Failed to parse DNS query from {}: {}", client_addr, e);
-                let error_resp = build_error_response(&Message::new(), ResponseCode::FormErr);
+                let error_resp = build_error_response(&Message::new(0, MessageType::Response, OpCode::Query), ResponseCode::FormErr);
                 send_dot_response(&mut stream, &error_resp).await?;
                 continue;
             }
@@ -243,7 +239,7 @@ mod tests {
             bind_addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 853),
             tls_config: Arc::new(ServerConfig::builder()
                 .with_no_client_auth()
-                .with_single_cert(vec![], rustls::pki_types::PrivateKeyDer::Pkcs8(vec![].into()))
+                .with_single_cert(vec![], tokio_rustls::rustls::PrivateKey(Vec::new()))
                 .unwrap()),
             max_packet_size: 4096,
             max_connections: 1000,

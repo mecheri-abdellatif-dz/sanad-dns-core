@@ -1,8 +1,7 @@
 //! DNS Codec for encoding/decoding messages
 
 use hickory_proto::op::Message;
-use hickory_proto::serialize::binary::{BinEncodable, BinDecoder, BinEncodable};
-use bytes::{Buf, BufMut, BytesMut};
+use bytes::{Buf, BytesMut};
 use std::io;
 use tokio_util::codec::{Decoder, Encoder};
 
@@ -18,11 +17,9 @@ impl Decoder for DnsUdpCodec {
             return Ok(None);
         }
         
-        let mut decoder = BinDecoder::new(src);
-        match Message::read(&mut decoder) {
+        match Message::from_vec(src) {
             Ok(msg) => {
-                let consumed = decoder.index();
-                src.advance(consumed);
+                src.clear();
                 Ok(Some(msg))
             }
             Err(e) => Err(io::Error::new(io::ErrorKind::InvalidData, e)),
@@ -34,8 +31,7 @@ impl Encoder<Message> for DnsUdpCodec {
     type Error = io::Error;
     
     fn encode(&mut self, item: Message, dst: &mut BytesMut) -> Result<(), Self::Error> {
-        let mut buf = Vec::new();
-        item.emit(&mut buf).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let buf = item.to_vec().map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         dst.extend_from_slice(&buf);
         Ok(())
     }
@@ -59,8 +55,7 @@ impl Decoder for DnsTcpCodec {
         }
         
         let data = &src[2..2+len];
-        let mut decoder = BinDecoder::new(data);
-        let msg = Message::read(&mut decoder)
+        let msg = Message::from_vec(data)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         
         src.advance(2 + len);
@@ -72,8 +67,7 @@ impl Encoder<Message> for DnsTcpCodec {
     type Error = io::Error;
     
     fn encode(&mut self, item: Message, dst: &mut BytesMut) -> Result<(), Self::Error> {
-        let mut buf = Vec::new();
-        item.emit(&mut buf).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let buf = item.to_vec().map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         
         let len = (buf.len() as u16).to_be_bytes();
         dst.extend_from_slice(&len);
@@ -87,15 +81,12 @@ pub struct DnsDohCodec;
 
 impl DnsDohCodec {
     pub fn decode_request(body: &[u8]) -> Result<Message, io::Error> {
-        let mut decoder = BinDecoder::new(body);
-        Message::read(&mut decoder)
+        Message::from_vec(body)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
     }
     
     pub fn encode_response(msg: &Message) -> Result<Vec<u8>, io::Error> {
-        let mut buf = Vec::new();
-        msg.emit(&mut buf).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-        Ok(buf)
+        msg.to_vec().map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
     }
 }
 
@@ -117,14 +108,12 @@ impl DnsDoqCodec {
         }
         
         let msg_data = &data[2..2+len];
-        let mut decoder = BinDecoder::new(msg_data);
-        Message::read(&mut decoder)
+        Message::from_vec(msg_data)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
     }
     
     pub fn encode(msg: &Message) -> Result<Vec<u8>, io::Error> {
-        let mut buf = Vec::new();
-        msg.emit(&mut buf).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let buf = msg.to_vec().map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         
         let mut result = Vec::with_capacity(2 + buf.len());
         let len = (buf.len() as u16).to_be_bytes();

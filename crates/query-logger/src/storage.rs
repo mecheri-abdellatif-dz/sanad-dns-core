@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::path::Path;
 use anyhow::{Context, Result};
 use tokio::fs;
+use tokio::io::AsyncWriteExt;
 use tokio::sync::RwLock;
 use chrono::{DateTime, Utc};
 use csv::Writer;
@@ -51,7 +52,6 @@ impl QueryLogStorage {
         if let Some(file) = file_guard.as_mut() {
             for entry in entries {
                 let line = serde_json::to_string(entry)?;
-                use tokio::io::AsyncWriteExt;
                 file.write_all(line.as_bytes()).await?;
                 file.write_all(b"\n").await?;
                 
@@ -94,7 +94,7 @@ impl QueryLogStorage {
         }
         
         let size_guard = self.current_size.read().await;
-        if *size_guard >= self.config.max_size {
+        if *size_guard >= self.config.max_size_mb as u64 * 1024 * 1024 {
             drop(size_guard);
             self.rotate().await?;
         }
@@ -106,7 +106,7 @@ impl QueryLogStorage {
     async fn rotate(&self) -> Result<()> {
         // Close current file
         let mut file_guard = self.current_file.write().await;
-        if let Some(file) = file_guard.take() {
+        if let Some(mut file) = file_guard.take() {
             file.flush().await?;
         }
         
@@ -251,7 +251,7 @@ impl QueryLogStorage {
                 &entry.latency_ms.to_string(),
                 &entry.from_cache.to_string(),
                 &entry.blocked.to_string(),
-                &entry.protocol.to_string(),
+                &format!("{:?}", entry.protocol),
             ])?;
         }
         

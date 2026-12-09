@@ -1,31 +1,18 @@
 //! Upstream Selection Strategies
 
 use std::sync::Arc;
+use std::pin::Pin;
 use std::time::Instant;
 use rand::seq::SliceRandom;
 use rand::thread_rng;
 use hickory_proto::op::Message;
 use tracing::debug;
 
-use crate::UpstreamConfig;
+use crate::resolver::UpstreamConfig;
 use dns_protocol::upstream::UpstreamClient as ProtoUpstreamClient;
 
 /// Upstream selection strategy
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UpstreamSelectionStrategy {
-    /// Query all upstreams in parallel, return first successful response
-    Parallel,
-    /// Query upstreams in order, return first successful response
-    Sequential,
-    /// Query all upstreams in parallel, return fastest response
-    Fastest,
-    /// Randomly select one upstream
-    Random,
-    /// Select based on lowest latency (requires history)
-    LowestLatency,
-    /// Weighted random based on configured weights
-    WeightedRandom,
-}
+pub use dns_protocol::upstream::UpstreamSelectionStrategy;
 
 /// Upstream client wrapper for selection
 #[derive(Clone)]
@@ -105,8 +92,6 @@ impl UpstreamSelector {
             UpstreamSelectionStrategy::Sequential => self.select_sequential(),
             UpstreamSelectionStrategy::Fastest => self.select_fastest(),
             UpstreamSelectionStrategy::Random => self.select_random(),
-            UpstreamSelectionStrategy::LowestLatency => self.select_lowest_latency(),
-            UpstreamSelectionStrategy::WeightedRandom => self.select_weighted_random(),
         }
     }
     
@@ -169,18 +154,26 @@ pub struct ParallelQueryExecutor;
 
 impl ParallelQueryExecutor {
     /// Execute query against multiple upstreams in parallel
-    pub async fn execute(
-        clients: &[&UpstreamClient],
-        request: &Message,
+    pub async fn execute<'a>(
+        clients: &[&'a UpstreamClient],
+        request: &'a Message,
     ) -> Result<Message, Vec<anyhow::Error>> {
-        use futures::future::select_all;
-        
-        let futures: Vec<_> = clients.iter()
-            .map(|c| c.client.query(request))
+        let futures: Vec<Pin<Box<dyn std::future::Future<Output = anyhow::Result<Message>> + Send + 'a>>> = clients
+            .iter()
+            .map(|c| -> Pin<Box<dyn std::future::Future<Output = anyhow::Result<Message>> + Send + 'a>> {
+                Box::pin(c.client.query(request))
+            })
             .collect();
-        
-        let (result, _, _) = select_all(futures).await;
-        result.map_err(|e| vec![e])
+
+        let results = futures::future::join_all(futures).await;
+        let mut errors = Vec::new();
+        for result in results {
+            match result {
+                Ok(response) => return Ok(response),
+                Err(e) => errors.push(e),
+            }
+        }
+        Err(errors)
     }
 }
 
@@ -214,33 +207,30 @@ pub struct FastestQueryExecutor;
 
 impl FastestQueryExecutor {
     /// Execute query against all upstreams, return fastest successful response
-    pub async fn execute(
-        clients: &[&UpstreamClient],
-        request: &Message,
+    pub async fn execute<'a>(
+        clients: &[&'a UpstreamClient],
+        request: &'a Message,
     ) -> Result<Message, Vec<anyhow::Error>> {
-        use futures::future::{select_all, JoinAll};
-        use futures::FutureExt;
-        
-        let futures: Vec<_> = clients.iter()
-            .map(|c| {
+        let futures: Vec<Pin<Box<dyn std::future::Future<Output = (anyhow::Result<Message>, u64, UpstreamClient)> + Send + 'a>>> = clients
+            .iter()
+            .map(|c| -> Pin<Box<dyn std::future::Future<Output = (anyhow::Result<Message>, u64, UpstreamClient)> + Send + 'a>> {
                 let start = Instant::now();
-                let client = c.clone();
+                let client = (*c).clone();
                 let req = request.clone();
-                
-                async move {
+                Box::pin(async move {
                     let result = client.client.query(&req).await;
                     let latency = start.elapsed().as_millis() as u64;
                     (result, latency, client)
-                }
+                })
             })
             .collect();
-        
+
         // Wait for all and find fastest successful
         let results = futures::future::join_all(futures).await;
-        
+
         let mut fastest: Option<(Message, u64)> = None;
         let mut errors = Vec::new();
-        
+
         for (result, latency, client) in results {
             match result {
                 Ok(response) => {
@@ -254,7 +244,7 @@ impl FastestQueryExecutor {
                 }
             }
         }
-        
+
         if let Some((response, latency)) = fastest {
             debug!("Fastest response in {}ms", latency);
             Ok(response)
@@ -328,9 +318,11 @@ mod tests {
     
     #[test]
     fn test_upstream_selection_strategy() {
-        assert_eq!(UpstreamSelectionStrategy::Parallel as u8, 0);
-        assert_eq!(UpstreamSelectionStrategy::Fastest as u8, 2);
-        assert_eq!(UpstreamSelectionStrategy::Random as u8, 3);
+        let _parallel = UpstreamSelectionStrategy::Parallel;
+        let _fastest = UpstreamSelectionStrategy::Fastest;
+        let _random = UpstreamSelectionStrategy::Random;
+        assert_ne!(_parallel, _fastest);
+        assert_ne!(_fastest, _random);
     }
     
     #[test]
