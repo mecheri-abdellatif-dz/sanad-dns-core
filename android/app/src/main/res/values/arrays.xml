@@ -1,0 +1,74 @@
+<resources>
+    <!-- Log Levels -->
+    <string-array name="log_level_entries">
+        <item>Verbose</item>
+        <item>Debug</item>
+        <item>Info</item>
+        <item>Warning</item>
+        <item>Error</item>
+    </string-array>
+    
+    <string-array name="log_level_values">
+        <item>verbose</item>
+        <item>debug</item>
+        <item>info</item>
+        <item>warning</item>
+        <item>error</item>
+    </string-array>
+    
+    <!-- DNSSEC Modes -->
+    <string-array name="dnssec_mode_entries">
+        <item>Disabled</item>
+        <item>Lenient (log only)</item>
+        <item>Strict (block invalid)</item>
+    </string-array>
+    
+    <string-array name="dnssec_mode_values">
+        <item>disabled</item>
+        <item>lenient</item>
+        <item>strict</item>
+    </string-array>
+    
+    <!-- Parental Control Levels -->
+    <string-array name="parental_level_entries">
+        <item>Minimal (ads only)</item>
+        <item>Moderate (ads + adult)</item>
+        <item>Strict (ads + adult + gambling + social)</item>
+        <item>Custom</item>
+    </string-array>
+    
+    <string-array name="parental_level_values">
+        <item>minimal</item>
+        <item>moderate</item>
+        <item>strict</item>
+        <item>custom</item>
+    </string-array>
+    
+    <!-- Filter List Formats -->
+    <string-array name="filter_format_entries">
+        <item>AdGuard</item>
+        <item>Hosts</item>
+        <item>Domains</item>
+    </string-array>
+    
+    <string-array name="filter_format_values">
+        <item>adguard</item>
+        <item>hosts</item>
+        <item>domains</item>
+    </string-array>
+    
+    <!-- Upstream Selection -->
+    <string-array name="upstream_selection_entries">
+        <item>Parallel (fastest wins)</item>
+        <item>Sequential (failover)</item>
+        <item>Random</item>
+        <item>Weighted</item>
+    </string-array>
+    
+    <string-array name="upstream_selection_values">
+        <item>parallel</item>
+        <item>sequential</item>
+        <item>random</item>
+        <item>weighted</item>
+    </string-array>
+</resources>

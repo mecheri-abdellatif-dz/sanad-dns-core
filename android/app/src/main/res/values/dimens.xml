@@ -1,0 +1,70 @@
+<resources>
+    <!-- Spacing -->
+    <dimen name="spacing_xxs">2dp</dimen>
+    <dimen name="spacing_xs">4dp</dimen>
+    <dimen name="spacing_sm">8dp</dimen>
+    <dimen name="spacing_md">16dp</dimen>
+    <dimen name="spacing_lg">24dp</dimen>
+    <dimen name="spacing_xl">32dp</dimen>
+    <dimen name="spacing_xxl">48dp</dimen>
+    
+    <!-- Margins -->
+    <dimen name="margin_xs">4dp</dimen>
+    <dimen name="margin_sm">8dp</dimen>
+    <dimen name="margin_md">16dp</dimen>
+    <dimen name="margin_lg">24dp</dimen>
+    <dimen name="margin_xl">32dp</dimen>
+    
+    <!-- Padding -->
+    <dimen name="padding_xs">4dp</dimen>
+    <dimen name="padding_sm">8dp</dimen>
+    <dimen name="padding_md">16dp</dimen>
+    <dimen name="padding_lg">24dp</dimen>
+    <dimen name="padding_xl">32dp</dimen>
+    
+    <!-- Corner Radius -->
+    <dimen name="corner_radius_xs">4dp</dimen>
+    <dimen name="corner_radius_sm">8dp</dimen>
+    <dimen name="corner_radius_md">12dp</dimen>
+    <dimen name="corner_radius_lg">16dp</dimen>
+    <dimen name="corner_radius_xl">24dp</dimen>
+    <dimen name="corner_radius_full">9999dp</dimen>
+    
+    <!-- Icon Sizes -->
+    <dimen name="icon_size_xs">16dp</dimen>
+    <dimen name="icon_size_sm">20dp</dimen>
+    <dimen name="icon_size_md">24dp</dimen>
+    <dimen name="icon_size_lg">32dp</dimen>
+    <dimen name="icon_size_xl">48dp</dimen>
+    <dimen name="icon_size_xxl">64dp</dimen>
+    
+    <!-- Elevation -->
+    <dimen name="elevation_level_1">2dp</dimen>
+    <dimen name="elevation_level_2">4dp</dimen>
+    <dimen name="elevation_level_3">8dp</dimen>
+    <dimen name="elevation_level_4">16dp</dimen>
+    <dimen name="elevation_level_5">24dp</dimen>
+    
+    <!-- Component Specific -->
+    <dimen name="card_elevation">@dimen/elevation_level_1</dimen>
+    <dimen name="card_corner_radius">@dimen/corner_radius_md</dimen>
+    <dimen name="chip_corner_radius">@dimen/corner_radius_full</dimen>
+    <dimen name="button_corner_radius">@dimen/corner_radius_sm</dimen>
+    <dimen name="fab_elevation">@dimen/elevation_level_3</dimen>
+    <dimen name="bottom_sheet_peek_height">400dp</dimen>
+    <dimen name="toolbar_height">56dp</dimen>
+    <dimen name="bottom_nav_height">72dp</dimen>
+    <dimen name="list_item_height_min">48dp</dimen>
+    <dimen name="list_item_padding_horizontal">@dimen/padding_md</dimen>
+    <dimen name="list_item_padding_vertical">@dimen/padding_sm</dimen>
+    
+    <!-- Chart/Graph -->
+    <dimen name="chart_height_small">120dp</dimen>
+    <dimen name="chart_height_medium">200dp</dimen>
+    <dimen name="chart_height_large">300dp</dimen>
+    
+    <!-- Animation -->
+    <dimen name="animation_duration_short">150ms</dimen>
+    <dimen name="animation_duration_medium">300ms</dimen>
+    <dimen name="animation_duration_long">500ms</dimen>
+</resources>

@@ -1,0 +1,83 @@
+package com.sanad.dns
+
+import android.os.Bundle
+import android.view.Menu
+import android.view.MenuItem
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class QueryLogActivity : AppCompatActivity() {
+    
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_query_log)
+        
+        setSupportActionBar(findViewById(R.id.toolbar))
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        supportActionBar?.title = getString(R.string.query_log)
+        
+        setupUI()
+        loadQueryLog()
+    }
+    
+    private fun setupUI() {
+        rv_query_log.layoutManager = LinearLayoutManager(this)
+        // rv_query_log.adapter = QueryLogAdapter(...)
+        
+        btn_refresh.setOnClickListener {
+            loadQueryLog()
+        }
+        
+        btn_export_csv.setOnClickListener {
+            exportCsv()
+        }
+    }
+    
+    private fun loadQueryLog() {
+        lifecycleScope.launch {
+            val entries = withContext(Dispatchers.IO) {
+                SanadManager.getInstance(this@QueryLogActivity).queryLog(limit = 100)
+            }
+            // Update adapter with entries
+        }
+    }
+    
+    private fun exportCsv() {
+        lifecycleScope.launch {
+            val csv = withContext(Dispatchers.IO) {
+                SanadManager.getInstance(this@QueryLogActivity).exportQueryLogCsv(1000)
+            }
+            // Save/share CSV
+            Toast.makeText(this, "CSV exported - TODO", Toast.LENGTH_SHORT).show()
+        }
+    }
+    
+    override fun onCreateOptionsMenu(menu: Menu?): Boolean {
+        menuInflater.inflate(R.menu.menu_query_log, menu)
+        return true
+    }
+    
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        return when (item.itemId) {
+            android.R.id.home -> {
+                finish()
+                true
+            }
+            R.id.action_filter -> {
+                // Show filter dialog
+                Toast.makeText(this, "Filter - TODO", Toast.LENGTH_SHORT).show()
+                true
+            }
+            R.id.action_clear -> {
+                // Clear log
+                Toast.makeText(this, "Clear log - TODO", Toast.LENGTH_SHORT).show()
+                true
+            }
+            else -> super.onOptionsItemSelected(item)
+        }
+    }
+}

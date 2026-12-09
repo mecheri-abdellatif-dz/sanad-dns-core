@@ -1,0 +1,45 @@
+[package]
+name = "sanad-android"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "SANAD-DNS Android JNI Bindings"
+
+[lib]
+name = "sanad_android"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+anyhow = { workspace = true }
+jni = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tracing = { workspace = true }
+config-engine = { path = "../config-engine" }
+dns-engine = { path = "../dns-engine" }
+dns-cache = { path = "../dns-cache" }
+filter-index = { path = "../filter-index" }
+filter-parser = { path = "../filter-parser" }
+management-api = { path = "../management-api" }
+policy-engine = { path = "../policy-engine" }
+query-logger = { path = "../query-logger" }
+
+[profile.release]
+lto = true
+opt-level = "z"
+panic = "abort"
+strip = true
+codegen-units = 1
+
+[target.aarch64-linux-android]
+linker = "aarch64-linux-android-clang"
+
+[target.armv7-linux-androideabi]
+linker = "armv7a-linux-androideabi-clang"
+
+[target.x86_64-linux-android]
+linker = "x86_64-linux-android-clang"
+
+[target.i686-linux-android]
+linker = "i686-linux-android-clang"

@@ -25,4 +25,3 @@ http-body-util = { workspace = true }
 tokio-rustls = { workspace = true }
 tokio-util = { workspace = true }
 quinn = { workspace = true }
-pki-types = "1"

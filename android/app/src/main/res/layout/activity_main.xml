@@ -1,0 +1,372 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    tools:context=".MainActivity">
+
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/app_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fitsSystemWindows="true"
+        android:theme="@style/Theme.SANADDNS.AppBarOverlay">
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            app:layout_scrollFlags="scroll|enterAlways"
+            app:title="@string/app_name"
+            app:subtitle="@string/dashboard_title" />
+
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/padding_md">
+
+            <!-- Status Card -->
+            <androidx.cardview.widget.CardView
+                android:id="@+id/status_card"
+                style="@style/Widget.SANADDNS.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/margin_md">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/padding_md">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/status_running"
+                            style="@style/TextAppearance.SANADDNS.TitleMedium" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/status_chip"
+                            style="@style/Widget.SANADDNS.Chip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/status_stopped"
+                            android:chipBackgroundColor="@color/status_stopped"
+                            android:textColor="@color/on_error" />
+
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="@dimen/margin_sm"
+                        android:layout_marginBottom="@dimen/margin_sm"
+                        android:background="@color/divider" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_start_stop"
+                            style="@style/Widget.SANADDNS.Button"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/start"
+                            android:icon="@drawable/ic_play"
+                            app:iconGravity="start" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_vpn"
+                            style="@style/Widget.SANADDNS.Button.Outlined"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/margin_sm"
+                            android:text="@string/vpn_service"
+                            android:icon="@drawable/ic_vpn"
+                            app:iconGravity="start" />
+
+                    </LinearLayout>
+
+                </LinearLayout>
+            </androidx.cardview.widget.CardView>
+
+            <!-- Statistics Grid -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/statistics"
+                style="@style/TextAppearance.SANADDNS.TitleLarge"
+                android:layout_marginBottom="@dimen/margin_sm" />
+
+            <androidx.gridlayout.widget.GridLayout
+                android:id="@+id/stats_grid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/margin_md"
+                app:columnCount="2"
+                app:rowCount="2"
+                android:alignmentMode="alignMargins"
+                android:padding="@dimen/padding_xs">
+
+                <!-- Total Queries -->
+                <androidx.cardview.widget.CardView
+                    style="@style/Widget.SANADDNS.Card"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="@dimen/margin_xs"
+                    app:layout_columnWeight="1"
+                    app:layout_gravity="fill_horizontal">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="@dimen/padding_md"
+                        android:gravity="center">
+
+                        <TextView
+                            android:id="@+id/tv_total_queries"
+                            style="@style/TextAppearance.SANADDNS.StatValue"
+                            android:text="0" />
+
+                        <TextView
+                            style="@style/TextAppearance.SANADDNS.StatLabel"
+                            android:text="@string/queries_total" />
+
+                    </LinearLayout>
+                </androidx.cardview.widget.CardView>
+
+                <!-- Blocked -->
+                <androidx.cardview.widget.CardView
+                    style="@style/Widget.SANADDNS.Card"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="@dimen/margin_xs"
+                    app:layout_columnWeight="1"
+                    app:layout_gravity="fill_horizontal">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="@dimen/padding_md"
+                        android:gravity="center">
+
+                        <TextView
+                            android:id="@+id/tv_blocked"
+                            style="@style/TextAppearance.SANADDNS.StatValue"
+                            android:text="0"
+                            android:textColor="@color/error" />
+
+                        <TextView
+                            style="@style/TextAppearance.SANADDNS.StatLabel"
+                            android:text="@string/queries_blocked" />
+
+                    </LinearLayout>
+                </androidx.cardview.widget.CardView>
+
+                <!-- Allowed -->
+                <androidx.cardview.widget.CardView
+                    style="@style/Widget.SANADDNS.Card"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="@dimen/margin_xs"
+                    app:layout_columnWeight="1"
+                    app:layout_gravity="fill_horizontal">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="@dimen/padding_md"
+                        android:gravity="center">
+
+                        <TextView
+                            android:id="@+id/tv_allowed"
+                            style="@style/TextAppearance.SANADDNS.StatValue"
+                            android:text="0"
+                            android:textColor="@color/success" />
+
+                        <TextView
+                            style="@style/TextAppearance.SANADDNS.StatLabel"
+                            android:text="@string/queries_allowed" />
+
+                    </LinearLayout>
+                </androidx.cardview.widget.CardView>
+
+                <!-- Cache Hit Rate -->
+                <androidx.cardview.widget.CardView
+                    style="@style/Widget.SANADDNS.Card"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="@dimen/margin_xs"
+                    app:layout_columnWeight="1"
+                    app:layout_gravity="fill_horizontal">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="@dimen/padding_md"
+                        android:gravity="center">
+
+                        <TextView
+                            android:id="@+id/tv_cache_hit_rate"
+                            style="@style/TextAppearance.SANADDNS.StatValue"
+                            android:text="0%" />
+
+                        <TextView
+                            style="@style/TextAppearance.SANADDNS.StatLabel"
+                            android:text="@string/cache_hit_rate" />
+
+                    </LinearLayout>
+                </androidx.cardview.widget.CardView>
+
+            </androidx.gridlayout.widget.GridLayout>
+
+            <!-- Quick Actions -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/quick_actions"
+                style="@style/TextAppearance.SANADDNS.TitleLarge"
+                android:layout_marginBottom="@dimen/margin_sm" />
+
+            <androidx.gridlayout.widget.GridLayout
+                android:id="@+id/actions_grid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:columnCount="3"
+                android:alignmentMode="alignMargins"
+                android:padding="@dimen/padding_xs">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_filter_lists"
+                    style="@style/Widget.SANADDNS.Button.Outlined"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="@dimen/margin_xs"
+                    app:layout_columnWeight="1"
+                    android:text="@string/filter_lists"
+                    android:icon="@drawable/ic_filter_list"
+                    app:iconGravity="top"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingTop="@dimen/padding_md"
+                    android:paddingBottom="@dimen/padding_md" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_custom_rules"
+                    style="@style/Widget.SANADDNS.Button.Outlined"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="@dimen/margin_xs"
+                    app:layout_columnWeight="1"
+                    android:text="@string/custom_rules"
+                    android:icon="@drawable/ic_rule"
+                    app:iconGravity="top"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingTop="@dimen/padding_md"
+                    android:paddingBottom="@dimen/padding_md" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_query_log"
+                    style="@style/Widget.SANADDNS.Button.Outlined"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="@dimen/margin_xs"
+                    app:layout_columnWeight="1"
+                    android:text="@string/query_log"
+                    android:icon="@drawable/ic_log"
+                    app:iconGravity="top"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingTop="@dimen/padding_md"
+                    android:paddingBottom="@dimen/padding_md" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_dns_settings"
+                    style="@style/Widget.SANADDNS.Button.Outlined"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="@dimen/margin_xs"
+                    app:layout_columnWeight="1"
+                    android:text="@string/dns_settings"
+                    android:icon="@drawable/ic_dns"
+                    app:iconGravity="top"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingTop="@dimen/padding_md"
+                    android:paddingBottom="@dimen/padding_md" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_parental_control"
+                    style="@style/Widget.SANADDNS.Button.Outlined"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="@dimen/margin_xs"
+                    app:layout_columnWeight="1"
+                    android:text="@string/parental_control"
+                    android:icon="@drawable/ic_parental"
+                    app:iconGravity="top"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingTop="@dimen/padding_md"
+                    android:paddingBottom="@dimen/padding_md" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_settings"
+                    style="@style/Widget.SANADDNS.Button.Outlined"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="@dimen/margin_xs"
+                    app:layout_columnWeight="1"
+                    android:text="@string/settings"
+                    android:icon="@drawable/ic_settings"
+                    app:iconGravity="top"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingTop="@dimen/padding_md"
+                    android:paddingBottom="@dimen/padding_md" />
+
+            </androidx.gridlayout.widget.GridLayout>
+
+        </LinearLayout>
+
+    </androidx.core.widget.NestedScrollView>
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fab_refresh"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="@dimen/margin_md"
+        android:src="@drawable/ic_refresh"
+        android:contentDescription="@string/refresh"
+        app:tint="@color/on_primary" />
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>
