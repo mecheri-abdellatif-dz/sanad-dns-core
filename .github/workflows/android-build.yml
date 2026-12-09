@@ -16,7 +16,6 @@ env:
   ANDROID_SDK_VERSION: 34
   ANDROID_BUILD_TOOLS_VERSION: 34.0.0
   RUST_VERSION: 1.86.0
-  PROJECT_DIR: sanad-dns
 
 jobs:
   build-android:
@@ -41,7 +40,6 @@ jobs:
 
       # ===== Setup Android SDK (manual via sdkmanager) =====
       - name: Setup Android SDK and NDK
-        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           # Accept licenses
           yes | sudo /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses || true
@@ -61,7 +59,6 @@ jobs:
 
       # ===== Setup Rust =====
       - name: Setup Rust toolchain
-        working-directory: ${{ env.PROJECT_DIR }}
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -78,20 +75,19 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            ${{ env.PROJECT_DIR }}/target
-            ${{ env.PROJECT_DIR }}/.tools/cargo
-          key: ${{ runner.os }}-cargo-${{ hashFiles('sanad-dns/Cargo.lock') }}
+            target
+            .tools/cargo
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
 
       # ===== Install cargo-ndk =====
       - name: Install cargo-ndk
-        working-directory: ${{ env.PROJECT_DIR }}
         run: cargo install cargo-ndk --locked
 
       # ===== Build Rust library for all Android ABIs =====
       - name: Build Rust library (arm64-v8a)
-        working-directory: ${{ env.PROJECT_DIR }}/crates/sanad-android
+        working-directory: crates/sanad-android
         run: |
           cargo ndk \
             --target aarch64-linux-android \
@@ -100,7 +96,7 @@ jobs:
             --release
 
       - name: Build Rust library (armeabi-v7a)
-        working-directory: ${{ env.PROJECT_DIR }}/crates/sanad-android
+        working-directory: crates/sanad-android
         run: |
           cargo ndk \
             --target armv7-linux-androideabi \
@@ -109,7 +105,7 @@ jobs:
             --release
 
       - name: Build Rust library (x86_64)
-        working-directory: ${{ env.PROJECT_DIR }}/crates/sanad-android
+        working-directory: crates/sanad-android
         run: |
           cargo ndk \
             --target x86_64-linux-android \
@@ -118,7 +114,7 @@ jobs:
             --release
 
       - name: Build Rust library (x86)
-        working-directory: ${{ env.PROJECT_DIR }}/crates/sanad-android
+        working-directory: crates/sanad-android
         run: |
           cargo ndk \
             --target i686-linux-android \
@@ -128,32 +124,32 @@ jobs:
 
       # ===== Copy .so files to jniLibs =====
       - name: Copy native libraries to jniLibs
-        working-directory: ${{ env.PROJECT_DIR }}/crates/sanad-android
+        working-directory: crates/sanad-android
         run: |
-          mkdir -p ../../../android/app/src/main/jniLibs/arm64-v8a
-          mkdir -p ../../../android/app/src/main/jniLibs/armeabi-v7a
-          mkdir -p ../../../android/app/src/main/jniLibs/x86_64
-          mkdir -p ../../../android/app/src/main/jniLibs/x86
+          mkdir -p ../../android/app/src/main/jniLibs/arm64-v8a
+          mkdir -p ../../android/app/src/main/jniLibs/armeabi-v7a
+          mkdir -p ../../android/app/src/main/jniLibs/x86_64
+          mkdir -p ../../android/app/src/main/jniLibs/x86
           
-          cp target/aarch64-linux-android/release/libsanad_android.so ../../../android/app/src/main/jniLibs/arm64-v8a/
-          cp target/armv7-linux-androideabi/release/libsanad_android.so ../../../android/app/src/main/jniLibs/armeabi-v7a/
-          cp target/x86_64-linux-android/release/libsanad_android.so ../../../android/app/src/main/jniLibs/x86_64/
-          cp target/i686-linux-android/release/libsanad_android.so ../../../android/app/src/main/jniLibs/x86/
+          cp target/aarch64-linux-android/release/libsanad_android.so ../../android/app/src/main/jniLibs/arm64-v8a/
+          cp target/armv7-linux-androideabi/release/libsanad_android.so ../../android/app/src/main/jniLibs/armeabi-v7a/
+          cp target/x86_64-linux-android/release/libsanad_android.so ../../android/app/src/main/jniLibs/x86_64/
+          cp target/i686-linux-android/release/libsanad_android.so ../../android/app/src/main/jniLibs/x86/
           
           # Verify
-          ls -la ../../../android/app/src/main/jniLibs/*/
+          ls -la ../../android/app/src/main/jniLibs/*/
 
       # ===== Build Android APK =====
       - name: Make gradlew executable
-        working-directory: ${{ env.PROJECT_DIR }}/android
+        working-directory: android
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        working-directory: ${{ env.PROJECT_DIR }}/android
+        working-directory: android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Build Release APK (unsigned)
-        working-directory: ${{ env.PROJECT_DIR }}/android
+        working-directory: android
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       # ===== Upload Artifacts =====
@@ -161,14 +157,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sanad-dns-debug-apk
-          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
 
       - name: Upload Release APK (unsigned)
         uses: actions/upload-artifact@v4
         with:
           name: sanad-dns-release-apk-unsigned
-          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
           retention-days: 30
 
       # ===== Create Release (on tag push) =====
@@ -177,8 +173,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
-            ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/release/app-release-unsigned.apk
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -194,7 +190,6 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Rust
-        working-directory: ${{ env.PROJECT_DIR }}
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -205,11 +200,10 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            ${{ env.PROJECT_DIR }}/target
-          key: ${{ runner.os }}-cargo-test-${{ hashFiles('sanad-dns/Cargo.lock') }}
+            target
+          key: ${{ runner.os }}-cargo-test-${{ hashFiles('Cargo.lock') }}
 
       - name: Run Rust tests
-        working-directory: ${{ env.PROJECT_DIR }}
         run: cargo test --workspace --lib
 
   # ===== Android lint/check =====
@@ -229,7 +223,6 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           yes | sudo /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses || true
           sudo /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager \
@@ -237,7 +230,7 @@ jobs:
             "build-tools;${{ env.ANDROID_BUILD_TOOLS_VERSION }}"
 
       - name: Run Lint
-        working-directory: ${{ env.PROJECT_DIR }}/android
+        working-directory: android
         run: ./gradlew lintDebug --no-daemon
 
       - name: Upload Lint Report
@@ -245,4 +238,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: lint-report
-          path: ${{ env.PROJECT_DIR }}/android/app/build/reports/lint-results-debug.html
+          path: android/app/build/reports/lint-results-debug.html
