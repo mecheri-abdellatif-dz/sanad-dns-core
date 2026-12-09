@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 60
     defaults:
       run:
-        working-directory: ./sanad-dns
+        working-directory: sanad-dns
 
     steps:
       # ===== Checkout =====
@@ -90,7 +90,7 @@ jobs:
 
       # ===== Build Rust library for all Android ABIs =====
       - name: Build Rust library (arm64-v8a)
-        working-directory: ./crates/sanad-android
+        working-directory: crates/sanad-android
         run: |
           cargo ndk \
             --target aarch64-linux-android \
@@ -99,7 +99,7 @@ jobs:
             --release
 
       - name: Build Rust library (armeabi-v7a)
-        working-directory: ./crates/sanad-android
+        working-directory: crates/sanad-android
         run: |
           cargo ndk \
             --target armv7-linux-androideabi \
@@ -108,7 +108,7 @@ jobs:
             --release
 
       - name: Build Rust library (x86_64)
-        working-directory: ./crates/sanad-android
+        working-directory: crates/sanad-android
         run: |
           cargo ndk \
             --target x86_64-linux-android \
@@ -117,7 +117,7 @@ jobs:
             --release
 
       - name: Build Rust library (x86)
-        working-directory: ./crates/sanad-android
+        working-directory: crates/sanad-android
         run: |
           cargo ndk \
             --target i686-linux-android \
@@ -127,7 +127,7 @@ jobs:
 
       # ===== Copy .so files to jniLibs =====
       - name: Copy native libraries to jniLibs
-        working-directory: ./crates/sanad-android
+        working-directory: crates/sanad-android
         run: |
           mkdir -p ../../android/app/src/main/jniLibs/arm64-v8a
           mkdir -p ../../android/app/src/main/jniLibs/armeabi-v7a
@@ -144,15 +144,15 @@ jobs:
 
       # ===== Build Android APK =====
       - name: Make gradlew executable
-        working-directory: ./android
+        working-directory: android
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        working-directory: ./android
+        working-directory: android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Build Release APK (unsigned)
-        working-directory: ./android
+        working-directory: android
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       # ===== Upload Artifacts =====
@@ -189,7 +189,7 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: ./sanad-dns
+        working-directory: sanad-dns
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -218,7 +218,7 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
-        working-directory: ./sanad-dns
+        working-directory: sanad-dns
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -237,7 +237,7 @@ jobs:
             "build-tools;${{ env.ANDROID_BUILD_TOOLS_VERSION }}"
 
       - name: Run Lint
-        working-directory: ./android
+        working-directory: android
         run: ./gradlew lintDebug --no-daemon
 
       - name: Upload Lint Report
