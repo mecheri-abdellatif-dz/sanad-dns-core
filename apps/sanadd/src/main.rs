@@ -159,11 +159,11 @@ async fn main() -> Result<()> {
     
     #[cfg(unix)]
     let shutdown = async {
+        let mut terminate = signal::unix::signal(signal::unix::SignalKind::terminate())
+            .expect("Failed to install signal handler");
         tokio::select! {
             _ = signal::ctrl_c() => {},
-            _ = signal::unix::signal(signal::unix::SignalKind::terminate())
-                .expect("Failed to install signal handler")
-                .recv() => {},
+            _ = terminate.recv() => {},
         }
         info!("Shutdown signal received");
     };

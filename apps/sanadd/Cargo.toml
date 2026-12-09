@@ -26,7 +26,9 @@ query-logger = { path = "../../crates/query-logger" }
 tokio = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml = { workspace = true }
+reqwest = "0.11"
+clap = { workspace = true }

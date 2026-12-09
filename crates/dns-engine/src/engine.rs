@@ -310,15 +310,35 @@ impl DnsEngine {
     pub async fn reload_config(&self, config: SanadConfig) -> Result<()> {
         // Update config
         *self.config.write() = config.clone();
-        
+
         // Update policy engine
         self.policy_engine.reload(config.clone());
-        
+
         // Update query logger
         self.query_logger.reload(config.query_log.clone()).await?;
-        
+
         info!("Configuration reloaded");
         Ok(())
+    }
+
+    /// Get the DNS cache
+    pub fn cache(&self) -> Arc<DnsCache> {
+        self.cache.clone()
+    }
+
+    /// Get the filter engine
+    pub fn filter_engine(&self) -> Arc<FilterEngine> {
+        self.filter_engine.clone()
+    }
+
+    /// Get the policy engine
+    pub fn policy_engine(&self) -> Arc<PolicyEngine> {
+        self.policy_engine.clone()
+    }
+
+    /// Get the query logger
+    pub fn query_logger(&self) -> Arc<QueryLogger> {
+        self.query_logger.clone()
     }
 }
 

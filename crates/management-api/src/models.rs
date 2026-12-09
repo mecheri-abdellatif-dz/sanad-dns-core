@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use config_engine::SanadConfig;
-use dns_engine::DnsEngine;
+use dns_engine::SanadDnsEngine;
 use dns_cache::DnsCache;
 use filter_index::FilterEngine;
 use policy_engine::PolicyEngine;
@@ -13,7 +13,7 @@ use query_logger::QueryLogger;
 #[derive(Clone)]
 pub struct ApiState {
     pub config: Arc<tokio::sync::RwLock<SanadConfig>>,
-    pub engine: Arc<DnsEngine>,
+    pub engine: Arc<SanadDnsEngine>,
     pub cache: Arc<DnsCache>,
     pub filter_engine: Arc<FilterEngine>,
     pub policy_engine: Arc<PolicyEngine>,
@@ -95,7 +95,7 @@ pub struct ClientPolicyRequest {
     pub name: String,
     pub ids: Vec<config_engine::ClientIdentifier>,
     pub tags: Vec<String>,
-    pub policy: policy_engine::policy::ClientPolicyConfig,
+    pub policy: config_engine::ClientPolicyConfig,
 }
 
 /// Query log query params

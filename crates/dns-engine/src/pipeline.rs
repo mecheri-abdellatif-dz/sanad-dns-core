@@ -307,7 +307,7 @@ mod tests {
     
     #[test]
     fn test_build_blocked_response() {
-        let mut request = Message::new();
+        let mut request = Message::new(0, hickory_proto::op::MessageType::Query, hickory_proto::op::OpCode::Query);
         request.metadata.id = 1234;
         request.add_query(hickory_proto::op::Query::query(
             "example.com".parse().unwrap(),

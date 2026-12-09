@@ -16,6 +16,8 @@ config-engine = { path = "../../crates/config-engine" }
 filter-parser = { path = "../../crates/filter-parser" }
 
 tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
 anyhow = { workspace = true }
 clap = { workspace = true }
 serde = { workspace = true }

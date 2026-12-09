@@ -23,3 +23,4 @@ query-logger = { path = "../query-logger" }
 arc-swap = { workspace = true }
 parking_lot = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
+async-trait = { workspace = true }

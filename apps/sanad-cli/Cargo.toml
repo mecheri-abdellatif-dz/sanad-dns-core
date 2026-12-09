@@ -16,7 +16,10 @@ dns-protocol = { path = "../../crates/dns-protocol" }
 config-engine = { path = "../../crates/config-engine" }
 
 tokio = { workspace = true }
+tracing = { workspace = true }
 anyhow = { workspace = true }
-clap = { workspace = true }
+clap = { workspace = true, features = ["env"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+reqwest = { version = "0.11", features = ["json"] }

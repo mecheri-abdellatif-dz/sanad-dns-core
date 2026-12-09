@@ -108,7 +108,7 @@ impl Default for QueryContext {
     fn default() -> Self {
         Self::new(
             "0.0.0.0:0".parse().unwrap(),
-            super::DnsProtocol::Udp,
+            crate::DnsProtocol::Udp,
             Message::new(0, MessageType::Query, OpCode::Query),
         )
     }
@@ -124,12 +124,12 @@ mod tests {
     fn test_query_context() {
         let ctx = QueryContext::new(
             SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 1)), 12345),
-            super::DnsProtocol::Udp,
+            crate::DnsProtocol::Udp,
             Message::new(0, MessageType::Query, OpCode::Query),
         );
         
         assert_eq!(ctx.client_addr.ip(), IpAddr::V4(Ipv4Addr::new(192, 168, 1, 1)));
-        assert_eq!(ctx.protocol, super::DnsProtocol::Udp);
+        assert_eq!(ctx.protocol, crate::DnsProtocol::Udp);
     }
     
     #[test]

@@ -16,10 +16,17 @@ pub use dns_protocol::DnsProtocol;
 use std::sync::Arc;
 use anyhow::Result;
 use hickory_proto::op::Message;
+use std::time::SystemTime;
 
-use crate::engine::DnsEngine;
+pub use crate::engine::DnsEngine;
+pub use crate::context::QueryContext;
 use crate::pipeline::Pipeline;
-use crate::context::QueryContext;
+
+use dns_cache::DnsCache;
+use dns_protocol::{DnsRequest, DnsResponse, RequestHandler};
+use filter_index::FilterEngine;
+use policy_engine::PolicyEngine;
+use query_logger::QueryLogger;
 
 /// Main DNS Engine that coordinates all components
 pub struct SanadDnsEngine {
@@ -46,6 +53,56 @@ impl SanadDnsEngine {
     /// Reload configuration
     pub async fn reload_config(&self, config: config_engine::SanadConfig) -> Result<()> {
         self.engine.reload_config(config).await
+    }
+
+    /// Get the DNS cache
+    pub fn cache(&self) -> Arc<DnsCache> {
+        self.engine.cache()
+    }
+
+    /// Get the filter engine
+    pub fn filter_engine(&self) -> Arc<FilterEngine> {
+        self.engine.filter_engine()
+    }
+
+    /// Get the policy engine
+    pub fn policy_engine(&self) -> Arc<PolicyEngine> {
+        self.engine.policy_engine()
+    }
+
+    /// Get the query logger
+    pub fn query_logger(&self) -> Arc<QueryLogger> {
+        self.engine.query_logger()
+    }
+}
+
+#[async_trait::async_trait]
+impl RequestHandler for SanadDnsEngine {
+    async fn handle(&self, request: DnsRequest) -> DnsResponse {
+        let start = SystemTime::now();
+        let context = QueryContext::new(
+            request.client_addr,
+            request.protocol,
+            request.message.clone(),
+        );
+        let result = self.process(request.message, context).await;
+        let elapsed = start.elapsed().unwrap_or_default();
+        match result {
+            Ok(message) => DnsResponse {
+                message,
+                protocol: request.protocol,
+                elapsed,
+                from_cache: false,
+                dnssec_validated: false,
+            },
+            Err(_) => DnsResponse {
+                message: Message::new(0, hickory_proto::op::MessageType::Response, hickory_proto::op::OpCode::Query),
+                protocol: request.protocol,
+                elapsed,
+                from_cache: false,
+                dnssec_validated: false,
+            },
+        }
     }
 }
 

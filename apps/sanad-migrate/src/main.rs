@@ -38,9 +38,13 @@ async fn main() -> Result<()> {
     let args = Args::parse();
     
     // Initialize logging
-    let level = if args.verbose { "debug" } else { "info" };
+    let level: tracing_subscriber::filter::LevelFilter = if args.verbose {
+        "debug".parse().unwrap()
+    } else {
+        "info".parse().unwrap()
+    };
     tracing_subscriber::fmt()
-        .with_max_level(level.parse()?)
+        .with_max_level(level)
         .init();
     
     info!("SANAD-DNS Migration Tool v{}", env!("CARGO_PKG_VERSION"));

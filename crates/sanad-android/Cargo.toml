@@ -14,13 +14,17 @@ crate-type = ["cdylib", "staticlib"]
 [dependencies]
 anyhow = { workspace = true }
 jni = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 tracing = { workspace = true }
 config-engine = { path = "../config-engine" }
 dns-engine = { path = "../dns-engine" }
 dns-cache = { path = "../dns-cache" }
+dns-protocol = { path = "../dns-protocol" }
 filter-index = { path = "../filter-index" }
 filter-parser = { path = "../filter-parser" }
+hickory-proto = { workspace = true }
 management-api = { path = "../management-api" }
 policy-engine = { path = "../policy-engine" }
 query-logger = { path = "../query-logger" }

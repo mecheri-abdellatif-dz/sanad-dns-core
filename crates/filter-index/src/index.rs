@@ -1,9 +1,10 @@
 //! Unified high-level filter lookup and atomic reload API.
 
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
+use serde::Serialize;
 use filter_parser::{normalize_domain, AdGuardParser, FilterParser, FilterRule};
 
 use crate::{ReloadReport, SnapshotManager};
@@ -115,10 +116,11 @@ impl FilterIndex {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct FilterStats {
     pub total_rules: usize,
     pub version: u64,
+    #[serde(serialize_with = "serialize_system_time")]
     pub created_at: SystemTime,
     pub exact_domains: usize,
     pub suffix_rules: usize,
@@ -126,6 +128,17 @@ pub struct FilterStats {
     pub fuse_keys: usize,
     pub fuse_bytes: usize,
     pub fuse_false_positive_rate: f64,
+}
+
+fn serialize_system_time<S: serde::Serializer>(
+    time: &SystemTime,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let millis = time
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    serializer.serialize_u64(millis)
 }
 
 #[derive(Default)]

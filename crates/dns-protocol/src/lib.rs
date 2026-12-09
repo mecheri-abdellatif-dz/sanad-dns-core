@@ -12,6 +12,12 @@ pub mod doq_server;
 pub mod upstream;
 pub mod codec;
 
+pub use udp_server::{UdpServer, UdpServerConfig};
+pub use tcp_server::{TcpServer, TcpServerConfig};
+pub use doh_server::{DohServer, DohServerConfig};
+pub use dot_server::{DotServer, DotServerConfig};
+pub use doq_server::{DoqServer, DoqServerConfig};
+
 use std::sync::Arc;
 use anyhow::Result;
 use hickory_proto::rr::Record;

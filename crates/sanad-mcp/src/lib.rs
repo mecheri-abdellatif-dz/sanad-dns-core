@@ -31,7 +31,8 @@ pub use dns_engine::{SanadDnsEngine, EngineStats, QueryContext, DnsProtocol};
 pub use dns_cache::CacheStatsSnapshot;
 pub use filter_index::FilterStats;
 pub use policy_engine::PolicyEngine;
-pub use query_logger::{QueryLogger, QueryLogParams, QueryLogStats};
+pub use query_logger::{QueryLogger, QueryLogStats};
+pub use query_logger::query::QueryLogParams;
 
 mod protocol;
 mod auth;
@@ -127,7 +128,7 @@ impl McpServer {
         let audit = Arc::new(AuditLogger::new(
             config.audit_retention_days,
             config.max_audit_entries,
-        ).await?);
+        )?);
         let rate_limiter = Arc::new(RateLimiter::new(
             config.rate_limit_rps,
             config.rate_limit_burst,
@@ -215,8 +216,8 @@ impl McpServer {
 
         // Close all active sessions
         let mut sessions = self.active_sessions.write().await;
-        for (_, session) in sessions.drain() {
-            session.terminate().await;
+        for (_, mut session) in sessions.drain() {
+            session.terminate();
         }
 
         // Remove socket file
@@ -242,6 +243,7 @@ impl McpServer {
             tools: self.tools.clone(),
             audit: self.audit.clone(),
             rate_limiter: self.rate_limiter.clone(),
+            engine: self.engine.clone(),
             active_sessions: self.active_sessions.clone(),
             stats: self.stats.clone(),
         }
@@ -301,6 +303,7 @@ struct AcceptServer {
     tools: Arc<ToolRegistry>,
     audit: Arc<AuditLogger>,
     rate_limiter: Arc<RateLimiter>,
+    engine: Arc<SanadDnsEngine>,
     active_sessions: Arc<RwLock<HashMap<String, Session>>>,
     stats: Arc<RwLock<ServerStats>>,
 }
@@ -311,7 +314,7 @@ impl AcceptServer {
         
         loop {
             match listener.accept().await {
-                Ok((stream, _addr)) => {
+                Ok((mut stream, _addr)) => {
                     // Check connection limit
                     if connection_count >= self.config.max_connections {
                         warn!("Max connections reached, rejecting new connection");
@@ -715,10 +718,8 @@ impl AcceptServer {
 
     // Resource getters
     async fn get_stats_resource(&self) -> String {
-        match self.engine.stats() {
-            Ok(stats) => serde_json::to_string_pretty(&stats).unwrap_or_default(),
-            Err(_) => "{}".to_string(),
-        }
+        let stats = self.engine.stats();
+        serde_json::to_string_pretty(&stats).unwrap_or_default()
     }
 
     async fn get_cache_stats_resource(&self) -> String {
@@ -790,16 +791,16 @@ impl AcceptServer {
     #[cfg(unix)]
     fn get_peer_credentials(stream: &UnixStream) -> Result<u32> {
         use std::os::unix::io::AsRawFd;
-        use libc::{getsockopt, SOL_LOCAL, LOCAL_PEERCRED, ucred};
-        
+        use libc::{getsockopt, SOL_SOCKET, SO_PEERCRED, ucred, socklen_t};
+
         let fd = stream.as_raw_fd();
         let mut cred: ucred = unsafe { std::mem::zeroed() };
-        let mut len = std::mem::size_of::<ucred>() as u32;
-        
+        let mut len: socklen_t = std::mem::size_of::<ucred>() as socklen_t;
+
         let result = unsafe {
-            getsockopt(fd, SOL_LOCAL, LOCAL_PEERCRED, &mut cred as *mut _ as *mut _, &mut len)
+            getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &mut cred as *mut _ as *mut _, &mut len)
         };
-        
+
         if result == 0 {
             Ok(cred.uid)
         } else {
@@ -837,6 +838,7 @@ impl Clone for AcceptServer {
             tools: self.tools.clone(),
             audit: self.audit.clone(),
             rate_limiter: self.rate_limiter.clone(),
+            engine: self.engine.clone(),
             active_sessions: self.active_sessions.clone(),
             stats: self.stats.clone(),
         }

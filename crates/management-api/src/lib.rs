@@ -20,7 +20,7 @@ use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::server::ApiServer;
-use crate::models::ApiState;
+pub use crate::models::ApiState;
 
 /// Create the management API router
 pub fn create_router(state: ApiState) -> Router {
