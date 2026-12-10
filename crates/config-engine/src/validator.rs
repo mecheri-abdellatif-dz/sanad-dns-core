@@ -75,26 +75,23 @@ impl ConfigValidator {
 
         // Validate protocol-specific configs
         match upstream.protocol {
-            UpstreamProtocol::Tls | UpstreamProtocol::Https | UpstreamProtocol::Quic => {
-                if upstream.tls_config.is_none() {
-                    return Err(ConfigError::MissingField(format!(
-                        "upstream '{}' uses {} but has no tls_config",
-                        upstream.address, upstream.protocol
-                    ))
-                    .into());
-                }
+            UpstreamProtocol::Tls | UpstreamProtocol::Https | UpstreamProtocol::Quic
+                if upstream.tls_config.is_none() =>
+            {
+                return Err(ConfigError::MissingField(format!(
+                    "upstream '{}' uses {} but has no tls_config",
+                    upstream.address, upstream.protocol
+                ))
+                .into());
             }
-            _ => {}
-        }
-
-        if upstream.protocol == UpstreamProtocol::Https {
-            if upstream.http_config.is_none() {
+            UpstreamProtocol::Https if upstream.http_config.is_none() => {
                 return Err(ConfigError::MissingField(format!(
                     "upstream '{}' uses HTTPS but has no http_config",
                     upstream.address
                 ))
                 .into());
             }
+            _ => {}
         }
 
         Ok(())

@@ -262,7 +262,7 @@ impl ConfigLoader {
                 .path
                 .unwrap_or_else(|| "/var/lib/sanad-dns/statistics".to_string()),
             retention_days: stats.retention_days.unwrap_or(365) as u32,
-            interval_secs: stats.interval.unwrap_or(60) as u64,
+            interval_secs: stats.interval.unwrap_or(60),
         }
     }
 
@@ -337,8 +337,8 @@ impl ConfigLoader {
         DhcpConfig {
             enabled: dhcp.enabled.unwrap_or(false),
             interface: dhcp.interface.unwrap_or_default(),
-            start_ip: dhcp.start_ip.map(|s| s.parse().ok()).flatten(),
-            end_ip: dhcp.end_ip.map(|s| s.parse().ok()).flatten(),
+            start_ip: dhcp.start_ip.and_then(|s| s.parse().ok()),
+            end_ip: dhcp.end_ip.and_then(|s| s.parse().ok()),
             lease_time_secs: dhcp.lease_time.unwrap_or(86400) as u32,
             dns_servers: dhcp
                 .dns_servers
@@ -346,7 +346,7 @@ impl ConfigLoader {
                 .into_iter()
                 .filter_map(|s| s.parse().ok())
                 .collect(),
-            gateway: dhcp.gateway.map(|s| s.parse().ok()).flatten(),
+            gateway: dhcp.gateway.and_then(|s| s.parse().ok()),
             domain: dhcp.domain,
         }
     }
