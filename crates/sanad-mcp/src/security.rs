@@ -11,9 +11,7 @@ pub struct SecurityManager {
 impl SecurityManager {
     pub fn new() -> Self {
         info!("SecurityManager initialized");
-        Self {
-            initialized: true,
-        }
+        Self { initialized: true }
     }
 
     pub fn is_initialized(&self) -> bool {

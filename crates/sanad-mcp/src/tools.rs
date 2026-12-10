@@ -1,13 +1,13 @@
 //! Tool registry and MCP tool handling
 
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use serde_json::Value;
 use tracing::{debug, warn};
 
-use super::auth::{AuthManager, Session, Permission};
 use super::audit::AuditLogger;
+use super::auth::{AuthManager, Permission, Session};
 
 /// Tool result
 #[derive(Debug, Clone)]
@@ -59,20 +59,30 @@ impl ToolRegistry {
 
     pub async fn list_tools(&self) -> Vec<Value> {
         let tools = self.tools.read().await;
-        tools.values().map(|t| {
-            serde_json::json!({
-                "name": t.name,
-                "description": t.description,
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {}
-                }
+        tools
+            .values()
+            .map(|t| {
+                serde_json::json!({
+                    "name": t.name,
+                    "description": t.description,
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {}
+                    }
+                })
             })
-        }).collect()
+            .collect()
     }
 
-    pub async fn call_tool(&self, name: &str, arguments: Value, session: Option<Session>) -> anyhow::Result<ToolResult> {
-        let is_write = name.starts_with("write_") || name.starts_with("delete_") || name.starts_with("update_");
+    pub async fn call_tool(
+        &self,
+        name: &str,
+        arguments: Value,
+        session: Option<Session>,
+    ) -> anyhow::Result<ToolResult> {
+        let is_write = name.starts_with("write_")
+            || name.starts_with("delete_")
+            || name.starts_with("update_");
 
         if is_write && !self.enable_write_tools {
             warn!("Write tool {} called but write tools disabled", name);

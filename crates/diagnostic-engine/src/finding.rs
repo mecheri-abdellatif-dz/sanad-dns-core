@@ -5,7 +5,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::types::{FindingId, Severity, Confidence, Category, ComponentId, SourceLocation, Evidence, Recommendation, TruncationInfo};
+use super::types::{
+    Category, ComponentId, Confidence, Evidence, FindingId, Recommendation, Severity,
+    SourceLocation, TruncationInfo,
+};
 
 /// Complete diagnostic finding
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -77,44 +80,44 @@ impl Finding {
             resolution_notes: None,
         }
     }
-    
+
     pub fn with_baseline(mut self, expected: &str, actual: &str) -> Self {
         self.expected_baseline = Some(expected.to_string());
         self.actual_measurement = Some(actual.to_string());
         self
     }
-    
+
     pub fn with_evidence(mut self, evidence_ids: Vec<String>) -> Self {
         self.evidence_refs = evidence_ids;
         self
     }
-    
+
     pub fn with_source_location(mut self, location: SourceLocation) -> Self {
         self.source_locations.push(location);
         self
     }
-    
+
     pub fn with_recommendation(mut self, investigation: &str) -> Self {
         self.recommended_investigation = Some(investigation.to_string());
         self
     }
-    
+
     pub fn with_related(mut self, finding_ids: Vec<FindingId>) -> Self {
         self.related_findings = finding_ids;
         self
     }
-    
+
     pub fn mark_resolved(&mut self, notes: &str) {
         self.resolved = true;
         self.resolved_at = Some(Utc::now());
         self.resolution_notes = Some(notes.to_string());
     }
-    
+
     pub fn update_occurrence(&mut self) {
         self.occurrence_count += 1;
         self.last_detected = Utc::now();
     }
-    
+
     /// Calculate priority score for sorting (higher = more important)
     pub fn priority_score(&self) -> f64 {
         let severity_weight = match self.severity {
@@ -124,14 +127,14 @@ impl Finding {
             Severity::Low => 25.0,
             Severity::Info => 10.0,
         };
-        
+
         let confidence_weight = match self.confidence {
             Confidence::Verified => 1.0,
             Confidence::High => 0.8,
             Confidence::Medium => 0.6,
             Confidence::Low => 0.4,
         };
-        
+
         let recency_bonus = if self.last_detected > Utc::now() - chrono::Duration::hours(1) {
             1.2
         } else if self.last_detected > Utc::now() - chrono::Duration::hours(24) {
@@ -139,7 +142,7 @@ impl Finding {
         } else {
             1.0
         };
-        
+
         severity_weight * confidence_weight * recency_bonus
     }
 }
@@ -172,35 +175,44 @@ impl FindingBuilder {
         impact: &str,
     ) -> Self {
         Self {
-            finding: Finding::new(report_id, severity, confidence, category, component_id, title, observation, impact),
+            finding: Finding::new(
+                report_id,
+                severity,
+                confidence,
+                category,
+                component_id,
+                title,
+                observation,
+                impact,
+            ),
         }
     }
-    
+
     pub fn expected_baseline(mut self, expected: &str, actual: &str) -> Self {
         self.finding = self.finding.with_baseline(expected, actual);
         self
     }
-    
+
     pub fn evidence(mut self, evidence_ids: Vec<String>) -> Self {
         self.finding = self.finding.with_evidence(evidence_ids);
         self
     }
-    
+
     pub fn source_location(mut self, location: SourceLocation) -> Self {
         self.finding = self.finding.with_source_location(location);
         self
     }
-    
+
     pub fn recommended_investigation(mut self, investigation: &str) -> Self {
         self.finding = self.finding.with_recommendation(investigation);
         self
     }
-    
+
     pub fn related(mut self, finding_ids: Vec<FindingId>) -> Self {
         self.finding = self.finding.with_related(finding_ids);
         self
     }
-    
+
     pub fn build(self) -> Finding {
         self.finding
     }

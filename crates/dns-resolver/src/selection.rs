@@ -1,11 +1,11 @@
 //! Upstream Selection Strategies
 
-use std::sync::Arc;
-use std::pin::Pin;
-use std::time::Instant;
+use hickory_proto::op::Message;
 use rand::seq::SliceRandom;
 use rand::thread_rng;
-use hickory_proto::op::Message;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Instant;
 use tracing::debug;
 
 use crate::resolver::UpstreamConfig;
@@ -61,19 +61,20 @@ impl UpstreamClient {
             stats: UpstreamStats::default(),
         }
     }
-    
+
     pub fn record_success(&mut self, latency_ms: u64) {
         self.stats.queries += 1;
         self.stats.successes += 1;
         self.stats.total_latency_ms += latency_ms;
-        self.stats.avg_latency_ms = self.stats.total_latency_ms as f64 / self.stats.successes as f64;
+        self.stats.avg_latency_ms =
+            self.stats.total_latency_ms as f64 / self.stats.successes as f64;
     }
-    
+
     pub fn record_failure(&mut self) {
         self.stats.queries += 1;
         self.stats.failures += 1;
     }
-    
+
     pub fn success_rate(&self) -> f64 {
         if self.stats.queries == 0 {
             1.0
@@ -98,15 +99,15 @@ impl UpstreamSelector {
             strategy,
         }
     }
-    
+
     pub fn add_client(&mut self, client: UpstreamClient) {
         self.clients.push(client);
     }
-    
+
     pub fn set_strategy(&mut self, strategy: UpstreamSelectionStrategy) {
         self.strategy = strategy;
     }
-    
+
     /// Select upstreams for a query based on strategy
     pub fn select(&self, _request: &Message) -> Vec<&UpstreamClient> {
         match self.strategy {
@@ -116,55 +117,56 @@ impl UpstreamSelector {
             UpstreamSelectionStrategy::Random => self.select_random(),
         }
     }
-    
+
     fn select_parallel(&self) -> Vec<&UpstreamClient> {
         self.clients.iter().collect()
     }
-    
+
     fn select_sequential(&self) -> Vec<&UpstreamClient> {
         self.clients.iter().collect()
     }
-    
+
     fn select_fastest(&self) -> Vec<&UpstreamClient> {
         self.clients.iter().collect()
     }
-    
+
     fn select_random(&self) -> Vec<&UpstreamClient> {
         let mut clients: Vec<&UpstreamClient> = self.clients.iter().collect();
         clients.shuffle(&mut thread_rng());
         clients
     }
-    
+
     fn select_lowest_latency(&self) -> Vec<&UpstreamClient> {
         let mut clients: Vec<&UpstreamClient> = self.clients.iter().collect();
         clients.sort_by(|a, b| {
-            a.stats.avg_latency_ms
+            a.stats
+                .avg_latency_ms
                 .partial_cmp(&b.stats.avg_latency_ms)
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
         clients
     }
-    
+
     fn select_weighted_random(&self) -> Vec<&UpstreamClient> {
         // Weighted random selection based on config weight
         let total_weight: u32 = self.clients.iter().map(|c| c.config.weight).sum();
         if total_weight == 0 {
             return self.select_random();
         }
-        
+
         let mut clients: Vec<&UpstreamClient> = self.clients.iter().collect();
         clients.shuffle(&mut thread_rng());
-        
+
         // Sort by weight (higher weight first)
         clients.sort_by(|a, b| b.config.weight.cmp(&a.config.weight));
         clients
     }
-    
+
     /// Get all clients
     pub fn clients(&self) -> &[UpstreamClient] {
         &self.clients
     }
-    
+
     /// Get client by name
     pub fn get_client(&self, name: &str) -> Option<&UpstreamClient> {
         self.clients.iter().find(|c| c.config.name == name)
@@ -180,11 +182,15 @@ impl ParallelQueryExecutor {
         clients: &[&'a UpstreamClient],
         request: &'a Message,
     ) -> Result<Message, Vec<anyhow::Error>> {
-        let futures: Vec<Pin<Box<dyn std::future::Future<Output = anyhow::Result<Message>> + Send + 'a>>> = clients
+        let futures: Vec<
+            Pin<Box<dyn std::future::Future<Output = anyhow::Result<Message>> + Send + 'a>>,
+        > = clients
             .iter()
-            .map(|c| -> Pin<Box<dyn std::future::Future<Output = anyhow::Result<Message>> + Send + 'a>> {
-                Box::pin(c.client.query(request))
-            })
+            .map(
+                |c| -> Pin<
+                    Box<dyn std::future::Future<Output = anyhow::Result<Message>> + Send + 'a>,
+                > { Box::pin(c.client.query(request)) },
+            )
             .collect();
 
         let results = futures::future::join_all(futures).await;
@@ -209,7 +215,7 @@ impl SequentialQueryExecutor {
         request: &Message,
     ) -> Result<Message, Vec<anyhow::Error>> {
         let mut errors = Vec::new();
-        
+
         for client in clients {
             match client.client.query(request).await {
                 Ok(response) => return Ok(response),
@@ -219,7 +225,7 @@ impl SequentialQueryExecutor {
                 }
             }
         }
-        
+
         Err(errors)
     }
 }
@@ -233,18 +239,35 @@ impl FastestQueryExecutor {
         clients: &[&'a UpstreamClient],
         request: &'a Message,
     ) -> Result<Message, Vec<anyhow::Error>> {
-        let futures: Vec<Pin<Box<dyn std::future::Future<Output = (anyhow::Result<Message>, u64, UpstreamClient)> + Send + 'a>>> = clients
+        let futures: Vec<
+            Pin<
+                Box<
+                    dyn std::future::Future<Output = (anyhow::Result<Message>, u64, UpstreamClient)>
+                        + Send
+                        + 'a,
+                >,
+            >,
+        > = clients
             .iter()
-            .map(|c| -> Pin<Box<dyn std::future::Future<Output = (anyhow::Result<Message>, u64, UpstreamClient)> + Send + 'a>> {
-                let start = Instant::now();
-                let client = (*c).clone();
-                let req = request.clone();
-                Box::pin(async move {
-                    let result = client.client.query(&req).await;
-                    let latency = start.elapsed().as_millis() as u64;
-                    (result, latency, client)
-                })
-            })
+            .map(
+                |c| -> Pin<
+                    Box<
+                        dyn std::future::Future<
+                                Output = (anyhow::Result<Message>, u64, UpstreamClient),
+                            > + Send
+                            + 'a,
+                    >,
+                > {
+                    let start = Instant::now();
+                    let client = (*c).clone();
+                    let req = request.clone();
+                    Box::pin(async move {
+                        let result = client.client.query(&req).await;
+                        let latency = start.elapsed().as_millis() as u64;
+                        (result, latency, client)
+                    })
+                },
+            )
             .collect();
 
         // Wait for all and find fastest successful
@@ -277,9 +300,7 @@ impl FastestQueryExecutor {
 }
 
 /// Query executor factory
-pub fn create_executor(
-    strategy: UpstreamSelectionStrategy,
-) -> Box<dyn QueryExecutor> {
+pub fn create_executor(strategy: UpstreamSelectionStrategy) -> Box<dyn QueryExecutor> {
     match strategy {
         UpstreamSelectionStrategy::Parallel => Box::new(ParallelQueryExecutor),
         UpstreamSelectionStrategy::Sequential => Box::new(SequentialQueryExecutor),
@@ -337,7 +358,7 @@ mod tests {
     use hickory_proto::op::Message;
     use hickory_proto::rr::{Name, RecordType};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-    
+
     #[test]
     fn test_upstream_selection_strategy() {
         let _parallel = UpstreamSelectionStrategy::Parallel;
@@ -346,29 +367,29 @@ mod tests {
         assert_ne!(_parallel, _fastest);
         assert_ne!(_fastest, _random);
     }
-    
+
     #[test]
     fn test_upstream_stats() {
         let mut stats = UpstreamStats::default();
-        
+
         stats.record_success(50);
         stats.record_success(30);
         stats.record_failure();
-        
+
         assert_eq!(stats.queries, 3);
         assert_eq!(stats.successes, 2);
         assert_eq!(stats.failures, 1);
         assert!((stats.avg_latency_ms - 40.0).abs() < 0.01);
-        assert!((stats.success_rate() - 2.0/3.0).abs() < 0.01);
+        assert!((stats.success_rate() - 2.0 / 3.0).abs() < 0.01);
     }
-    
+
     #[test]
     fn test_upstream_selector() {
         let configs = vec![
             UpstreamConfig {
                 name: "upstream1".to_string(),
                 protocol: dns_protocol::DnsProtocol::Udp,
-                address: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1,1,1,1)), 53),
+                address: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 53),
                 hostname: None,
                 tls_config: None,
                 http_config: None,
@@ -380,7 +401,7 @@ mod tests {
             UpstreamConfig {
                 name: "upstream2".to_string(),
                 protocol: dns_protocol::DnsProtocol::Udp,
-                address: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(8,8,8,8)), 53),
+                address: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8)), 53),
                 hostname: None,
                 tls_config: None,
                 http_config: None,
@@ -390,7 +411,7 @@ mod tests {
                 tags: Vec::new(),
             },
         ];
-        
+
         let selector = UpstreamSelector::new(configs, UpstreamSelectionStrategy::Parallel);
         assert_eq!(selector.clients().len(), 0); // No clients added yet
     }

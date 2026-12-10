@@ -1,14 +1,14 @@
 //! API Models
 
-use std::sync::Arc;
-use serde::{Deserialize, Serialize};
 use config_engine::SanadConfig;
-use dns_engine::SanadDnsEngine;
-use dns_cache::DnsCache;
 use diagnostic_engine::DiagnosticEngine;
+use dns_cache::DnsCache;
+use dns_engine::SanadDnsEngine;
 use filter_index::FilterEngine;
 use policy_engine::PolicyEngine;
 use query_logger::QueryLogger;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 /// API State shared across handlers
 #[derive(Clone)]
@@ -38,7 +38,7 @@ impl<T> ApiResponse<T> {
             error: None,
         }
     }
-    
+
     pub fn err(error: String) -> Self {
         Self {
             success: false,
@@ -123,13 +123,13 @@ pub struct HealthResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_api_response() {
         let resp = ApiResponse::ok("test");
         assert!(resp.success);
         assert_eq!(resp.data, Some("test"));
-        
+
         let resp = ApiResponse::<String>::err("error".to_string());
         assert!(!resp.success);
         assert_eq!(resp.error, Some("error".to_string()));

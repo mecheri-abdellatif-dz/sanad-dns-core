@@ -7,19 +7,19 @@
 //! 4. Upstream resolution (with DNSSEC)
 //! 5. Response caching and logging
 
+pub mod context;
 pub mod engine;
 pub mod pipeline;
-pub mod context;
 
 pub use dns_protocol::DnsProtocol;
 
-use std::sync::Arc;
 use anyhow::Result;
 use hickory_proto::op::Message;
+use std::sync::Arc;
 use std::time::SystemTime;
 
-pub use crate::engine::DnsEngine;
 pub use crate::context::QueryContext;
+pub use crate::engine::DnsEngine;
 use crate::pipeline::Pipeline;
 
 use dns_cache::DnsCache;
@@ -28,9 +28,9 @@ use filter_index::FilterEngine;
 use policy_engine::PolicyEngine;
 use query_logger::QueryLogger;
 
-#[cfg(feature = "diagnostics")]
-use diagnostic_engine::{DiagnosticEngine, DiagnosticConfig};
 use diagnostic_engine::collector::DnsEngineMetrics;
+#[cfg(feature = "diagnostics")]
+use diagnostic_engine::{DiagnosticConfig, DiagnosticEngine};
 
 /// Main DNS Engine that coordinates all components
 pub struct SanadDnsEngine {
@@ -43,35 +43,41 @@ impl SanadDnsEngine {
     /// Create a new DNS engine from configuration
     pub async fn new(config: config_engine::SanadConfig) -> Result<Self> {
         let engine = Arc::new(DnsEngine::new(config).await?);
-        Ok(Self { 
+        Ok(Self {
             engine,
             #[cfg(feature = "diagnostics")]
             diagnostic: None,
         })
     }
-    
+
     /// Create a new DNS engine with diagnostics
     #[cfg(feature = "diagnostics")]
-    pub async fn new_with_diagnostics(config: config_engine::SanadConfig, diagnostic_config: DiagnosticConfig) -> Result<Self> {
+    pub async fn new_with_diagnostics(
+        config: config_engine::SanadConfig,
+        diagnostic_config: DiagnosticConfig,
+    ) -> Result<Self> {
         let engine = Arc::new(DnsEngine::new(config).await?);
-        let diagnostic = Arc::new(DiagnosticEngine::new(diagnostic_config, Some(engine.clone() as Arc<dyn DnsEngineMetrics>)));
+        let diagnostic = Arc::new(DiagnosticEngine::new(
+            diagnostic_config,
+            Some(engine.clone() as Arc<dyn DnsEngineMetrics>),
+        ));
         diagnostic.start().await?;
-        Ok(Self { 
+        Ok(Self {
             engine,
             diagnostic: Some(diagnostic),
         })
     }
-    
+
     /// Process a DNS query
     pub async fn process(&self, request: Message, context: QueryContext) -> Result<Message> {
         self.engine.process(request, context).await
     }
-    
+
     /// Get engine statistics
     pub fn stats(&self) -> EngineStats {
         self.engine.stats()
     }
-    
+
     /// Reload configuration
     pub async fn reload_config(&self, config: config_engine::SanadConfig) -> Result<()> {
         self.engine.reload_config(config).await
@@ -124,7 +130,11 @@ impl RequestHandler for SanadDnsEngine {
                 dnssec_validated: false,
             },
             Err(_) => DnsResponse {
-                message: Message::new(0, hickory_proto::op::MessageType::Response, hickory_proto::op::OpCode::Query),
+                message: Message::new(
+                    0,
+                    hickory_proto::op::MessageType::Response,
+                    hickory_proto::op::OpCode::Query,
+                ),
                 protocol: request.protocol,
                 elapsed,
                 from_cache: false,
@@ -185,16 +195,16 @@ pub enum QueryResult {
 #[cfg(feature = "diagnostics")]
 mod diagnostics_integration {
     use super::*;
-    use diagnostic_engine::{DnsEngineSnapshot, DnsEngineMetrics};
+    use diagnostic_engine::{DnsEngineMetrics, DnsEngineSnapshot};
     use dns_cache::CacheStatsSnapshot;
     use filter_index::FilterStats;
-    
+
     impl DnsEngineMetrics for DnsEngine {
         fn get_engine_stats(&self) -> DnsEngineSnapshot {
             let stats = self.stats();
             let cache_stats = self.cache().stats();
             let filter_stats = self.filter_engine().stats();
-            
+
             DnsEngineSnapshot {
                 total_queries: stats.total_queries,
                 blocked: stats.blocked,
@@ -233,7 +243,7 @@ mod diagnostics_integration {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_engine_stats() {
         let stats = EngineStats::default();

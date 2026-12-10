@@ -7,20 +7,20 @@
 //! - Query log access
 //! - Client policy management
 
-pub mod routes;
 pub mod handlers;
 pub mod middleware;
 pub mod models;
+pub mod routes;
 pub mod server;
 
-use std::sync::Arc;
 use anyhow::Result;
 use axum::Router;
+use std::sync::Arc;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 
-use crate::server::ApiServer;
 pub use crate::models::ApiState;
+use crate::server::ApiServer;
 
 /// Create the management API router
 pub fn create_router(state: ApiState) -> Router {
@@ -39,7 +39,7 @@ pub async fn start_server(config: config_engine::HttpConfig, state: ApiState) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_create_router() {
         // Just verify the function exists

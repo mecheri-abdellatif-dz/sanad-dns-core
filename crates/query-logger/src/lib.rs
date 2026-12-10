@@ -4,14 +4,14 @@
 //! Supports multiple output formats and retention policies.
 
 pub mod logger;
-pub mod storage;
 pub mod query;
+pub mod storage;
 
 pub use crate::query::QueryLogEntry;
 
-use std::sync::Arc;
 use anyhow::Result;
 use config_engine::QueryLogConfig;
+use std::sync::Arc;
 
 pub use crate::logger::QueryLogger;
 
@@ -55,7 +55,7 @@ pub async fn create_logger(config: QueryLogConfig) -> Result<Arc<QueryLogger>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_stats_default() {
         let stats = QueryLogStats::default();

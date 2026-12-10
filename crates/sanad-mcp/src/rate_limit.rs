@@ -30,10 +30,12 @@ impl RateLimiter {
     pub async fn check_limit(&self, session_id: &str) -> bool {
         let mut buckets = self.buckets.write().await;
         let now = Instant::now();
-        let bucket = buckets.entry(session_id.to_string()).or_insert_with(|| TokenBucket {
-            tokens: self.burst as f64,
-            last_refill: now,
-        });
+        let bucket = buckets
+            .entry(session_id.to_string())
+            .or_insert_with(|| TokenBucket {
+                tokens: self.burst as f64,
+                last_refill: now,
+            });
 
         // Refill tokens based on elapsed time
         let elapsed = now.duration_since(bucket.last_refill).as_secs_f64();

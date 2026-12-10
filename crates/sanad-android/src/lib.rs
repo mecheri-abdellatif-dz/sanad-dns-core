@@ -3,24 +3,24 @@
 //! Provides Java/Kotlin interface to the SANAD-DNS core engine.
 //! This crate is compiled as a cdylib for Android JNI access.
 
-use std::sync::Arc;
-use jni::objects::{JClass, JObject, JString, JByteArray, JLongArray, JObjectArray};
-use jni::sys::{jlong, jboolean, jint, jstring, jobject};
-use jni::EnvUnowned;
-use jni::errors::{ErrorPolicy, Result as JniResult};
-use tokio::runtime::Runtime;
-use tracing::{info, error, debug};
 use anyhow::Result;
+use jni::errors::{ErrorPolicy, Result as JniResult};
+use jni::objects::{JByteArray, JClass, JLongArray, JObject, JObjectArray, JString};
+use jni::sys::{jboolean, jint, jlong, jobject, jstring};
+use jni::EnvUnowned;
+use std::sync::Arc;
+use tokio::runtime::Runtime;
+use tracing::{debug, error, info};
 
 use config_engine::SanadConfig;
-use dns_engine::{SanadDnsEngine, EngineStats, QueryContext, DnsProtocol};
-use dns_cache::CacheStatsSnapshot;
-use filter_index::FilterStats;
-use policy_engine::PolicyEngine;
-use query_logger::{QueryLogger, QueryLogStats};
-use query_logger::query::QueryLogParams;
 use diagnostic_engine::{DiagnosticEngine, SystemStatus, ToolResult};
+use dns_cache::CacheStatsSnapshot;
+use dns_engine::{DnsProtocol, EngineStats, QueryContext, SanadDnsEngine};
+use filter_index::FilterStats;
 use hickory_proto::{op::Message as ProtoMessage, rr::RecordType};
+use policy_engine::PolicyEngine;
+use query_logger::query::QueryLogParams;
+use query_logger::{QueryLogStats, QueryLogger};
 
 /// Global engine instance pointer (managed by Java side)
 static mut ENGINE_PTR: Option<Arc<SanadDnsEngine>> = None;
@@ -69,7 +69,9 @@ pub extern "system" fn Java_com_sanad_dns_SanadCore_initEngine<'local>(
     config_path: JString,
 ) -> jlong {
     let config_path: String = run_jni(&mut env, |env| {
-        env.get_string(&config_path).expect("Invalid config path").to_string()
+        env.get_string(&config_path)
+            .expect("Invalid config path")
+            .to_string()
     });
 
     debug!("Initializing SANAD-DNS engine with config: {}", config_path);
@@ -408,7 +410,11 @@ pub extern "system" fn Java_com_sanad_dns_SanadCore_queryLog<'local>(
     };
 
     let entries = runtime.block_on(async {
-        engine.query_logger().query(params).await.unwrap_or_default()
+        engine
+            .query_logger()
+            .query(params)
+            .await
+            .unwrap_or_default()
     });
 
     let json = serde_json::to_string(&entries).unwrap_or_default();
@@ -466,7 +472,11 @@ pub extern "system" fn Java_com_sanad_dns_SanadCore_exportQueryLogCsv<'local>(
     };
 
     let csv = runtime.block_on(async {
-        engine.query_logger().export_csv(params).await.unwrap_or_default()
+        engine
+            .query_logger()
+            .export_csv(params)
+            .await
+            .unwrap_or_default()
     });
 
     run_jni(&mut env, |env| env.new_string(csv).unwrap().into_raw())
@@ -667,7 +677,8 @@ pub extern "system" fn Java_com_sanad_dns_SanadCore_runDiagnostics<'local>(
             run_jni(&mut env, |env| env.new_string(json).unwrap().into_raw())
         }
         Err(e) => {
-            let json = serde_json::to_string(&serde_json::json!({ "error": e.to_string() })).unwrap_or_default();
+            let json = serde_json::to_string(&serde_json::json!({ "error": e.to_string() }))
+                .unwrap_or_default();
             run_jni(&mut env, |env| env.new_string(json).unwrap().into_raw())
         }
     }

@@ -12,8 +12,11 @@ use uuid::Uuid;
 
 use super::finding::{Finding, FindingBuilder, ReproductionStatus};
 use super::repository::DiagnosticRepository;
-use super::snapshot::{RuntimeSnapshot, CpuSnapshot, MemorySnapshot, DnsEngineSnapshot};
-use super::types::{FindingId, ComponentId, SourceLocation, Evidence, EvidenceType, Recommendation, RecommendationPriority, EffortLevel, RiskLevel};
+use super::snapshot::{CpuSnapshot, DnsEngineSnapshot, MemorySnapshot, RuntimeSnapshot};
+use super::types::{
+    ComponentId, EffortLevel, Evidence, EvidenceType, FindingId, Recommendation,
+    RecommendationPriority, RiskLevel, SourceLocation,
+};
 
 /// Analyzer configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,11 +73,15 @@ impl DiagnosticAnalyzer {
             baselines: Arc::new(RwLock::new(PerformanceBaselines::default())),
         }
     }
-    
+
     /// Run full diagnostic analysis
-    pub async fn analyze(&self, snapshot: &RuntimeSnapshot, report_id: Uuid) -> Result<Vec<Finding>> {
+    pub async fn analyze(
+        &self,
+        snapshot: &RuntimeSnapshot,
+        report_id: Uuid,
+    ) -> Result<Vec<Finding>> {
         let mut findings = Vec::new();
-        
+
         // Run all analyzers
         findings.extend(self.analyze_cpu(snapshot, report_id).await?);
         findings.extend(self.analyze_memory(snapshot, report_id).await?);
@@ -83,24 +90,28 @@ impl DiagnosticAnalyzer {
         findings.extend(self.analyze_upstreams(snapshot, report_id).await?);
         findings.extend(self.analyze_async_runtime(snapshot, report_id).await?);
         findings.extend(self.analyze_network(snapshot, report_id).await?);
-        
+
         if self.config.enable_deep_analysis {
             findings.extend(self.analyze_security(snapshot, report_id).await?);
             findings.extend(self.analyze_reliability(snapshot, report_id).await?);
             findings.extend(self.analyze_configuration(snapshot, report_id).await?);
         }
-        
+
         // Update baselines
         self.update_baselines(snapshot).await;
-        
+
         Ok(findings)
     }
-    
+
     /// CPU analyzer
-    async fn analyze_cpu(&self, snapshot: &RuntimeSnapshot, report_id: Uuid) -> Result<Vec<Finding>> {
+    async fn analyze_cpu(
+        &self,
+        snapshot: &RuntimeSnapshot,
+        report_id: Uuid,
+    ) -> Result<Vec<Finding>> {
         let mut findings = Vec::new();
         let cpu = &snapshot.cpu;
-        
+
         // High CPU usage
         if cpu.global_usage > self.config.cpu_threshold_percent {
             let component = ComponentId::new("runtime", "cpu");
@@ -120,7 +131,7 @@ impl DiagnosticAnalyzer {
             .build();
             findings.push(finding);
         }
-        
+
         // Per-core imbalance
         if cpu.per_core.len() > 1 {
             let max_core = cpu.per_core.iter().fold(0.0f32, |a, &b| a.max(b));
@@ -144,7 +155,7 @@ impl DiagnosticAnalyzer {
                 findings.push(finding);
             }
         }
-        
+
         // High load average
         let num_cores = num_cpus::get() as f64;
         if cpu.load_average.one_min > num_cores * 2.0 {
@@ -165,16 +176,20 @@ impl DiagnosticAnalyzer {
             .build();
             findings.push(finding);
         }
-        
+
         Ok(findings)
     }
-    
+
     /// Memory analyzer
-    async fn analyze_memory(&self, snapshot: &RuntimeSnapshot, report_id: Uuid) -> Result<Vec<Finding>> {
+    async fn analyze_memory(
+        &self,
+        snapshot: &RuntimeSnapshot,
+        report_id: Uuid,
+    ) -> Result<Vec<Finding>> {
         let mut findings = Vec::new();
         let mem = &snapshot.memory;
         let process = &snapshot.process;
-        
+
         // System memory pressure
         let mem_usage_pct = (mem.used_bytes as f64 / mem.total_bytes as f64) * 100.0;
         if mem_usage_pct > self.config.memory_threshold_percent as f64 {
@@ -195,9 +210,10 @@ impl DiagnosticAnalyzer {
             .build();
             findings.push(finding);
         }
-        
+
         // Process memory growth
-        if process.memory_rss > 500 * 1024 * 1024 { // 500 MB
+        if process.memory_rss > 500 * 1024 * 1024 {
+            // 500 MB
             let component = ComponentId::new("application", "sanad-dns");
             let finding = FindingBuilder::new(
                 report_id,
@@ -215,7 +231,7 @@ impl DiagnosticAnalyzer {
             .build();
             findings.push(finding);
         }
-        
+
         // Swap usage
         if mem.swap_total > 0 && mem.swap_used > mem.swap_total / 2 {
             let component = ComponentId::new("runtime", "memory");
@@ -238,14 +254,18 @@ impl DiagnosticAnalyzer {
             .build();
             findings.push(finding);
         }
-        
+
         Ok(findings)
     }
-    
+
     /// DNS Engine analyzer
-    async fn analyze_dns_engine(&self, snapshot: &RuntimeSnapshot, report_id: Uuid) -> Result<Vec<Finding>> {
+    async fn analyze_dns_engine(
+        &self,
+        snapshot: &RuntimeSnapshot,
+        report_id: Uuid,
+    ) -> Result<Vec<Finding>> {
         let mut findings = Vec::new();
-        
+
         if let Some(dns) = &snapshot.dns_engine {
             // High DNS latency
             if dns.avg_latency_ms > self.config.dns_latency_p99_threshold_ms {
@@ -266,7 +286,7 @@ impl DiagnosticAnalyzer {
                 .build();
                 findings.push(finding);
             }
-            
+
             // High block rate
             if dns.total_queries > 0 {
                 let block_rate = dns.blocked as f64 / dns.total_queries as f64;
@@ -289,7 +309,7 @@ impl DiagnosticAnalyzer {
                     findings.push(finding);
                 }
             }
-            
+
             // DNSSEC validation failures
             if dns.dnssec_validations > 0 {
                 let dnssec_fail_rate = dns.dnssec_failures as f64 / dns.dnssec_validations as f64;
@@ -313,17 +333,21 @@ impl DiagnosticAnalyzer {
                 }
             }
         }
-        
+
         Ok(findings)
     }
-    
+
     /// Cache analyzer
-    async fn analyze_cache(&self, snapshot: &RuntimeSnapshot, report_id: Uuid) -> Result<Vec<Finding>> {
+    async fn analyze_cache(
+        &self,
+        snapshot: &RuntimeSnapshot,
+        report_id: Uuid,
+    ) -> Result<Vec<Finding>> {
         let mut findings = Vec::new();
-        
+
         if let Some(dns) = &snapshot.dns_engine {
             let cache = &dns.cache;
-            
+
             // Low cache hit rate
             if cache.hit_rate < self.config.cache_hit_rate_threshold {
                 let component = ComponentId::new("dns", "cache");
@@ -343,7 +367,7 @@ impl DiagnosticAnalyzer {
                 .build();
                 findings.push(finding);
             }
-            
+
             // High eviction rate
             if cache.insertions > 0 {
                 let eviction_rate = cache.evictions as f64 / cache.insertions as f64;
@@ -366,7 +390,7 @@ impl DiagnosticAnalyzer {
                     findings.push(finding);
                 }
             }
-            
+
             // Stale serving
             if cache.stale_served > 0 && cache.hits > 0 {
                 let stale_rate = cache.stale_served as f64 / cache.hits as f64;
@@ -390,14 +414,18 @@ impl DiagnosticAnalyzer {
                 }
             }
         }
-        
+
         Ok(findings)
     }
-    
+
     /// Upstream analyzer
-    async fn analyze_upstreams(&self, snapshot: &RuntimeSnapshot, report_id: Uuid) -> Result<Vec<Finding>> {
+    async fn analyze_upstreams(
+        &self,
+        snapshot: &RuntimeSnapshot,
+        report_id: Uuid,
+    ) -> Result<Vec<Finding>> {
         let mut findings = Vec::new();
-        
+
         if let Some(dns) = &snapshot.dns_engine {
             for upstream in &dns.upstream {
                 // High upstream latency
@@ -419,12 +447,13 @@ impl DiagnosticAnalyzer {
                     .build();
                     findings.push(finding);
                 }
-                
+
                 // High upstream failure rate
                 if upstream.queries > 10 {
                     let failure_rate = upstream.failures as f64 / upstream.queries as f64;
                     if failure_rate > self.config.upstream_failure_rate_threshold {
-                        let component = ComponentId::with_instance("dns", "upstream", &upstream.name);
+                        let component =
+                            ComponentId::with_instance("dns", "upstream", &upstream.name);
                         let finding = FindingBuilder::new(
                             report_id,
                             if failure_rate > 0.2 { super::Severity::Critical } else { super::Severity::High },
@@ -442,7 +471,7 @@ impl DiagnosticAnalyzer {
                         findings.push(finding);
                     }
                 }
-                
+
                 // Unhealthy upstream
                 if !upstream.healthy {
                     let component = ComponentId::with_instance("dns", "upstream", &upstream.name);
@@ -463,29 +492,37 @@ impl DiagnosticAnalyzer {
                 }
             }
         }
-        
+
         Ok(findings)
     }
-    
+
     /// Async runtime analyzer
-    async fn analyze_async_runtime(&self, snapshot: &RuntimeSnapshot, report_id: Uuid) -> Result<Vec<Finding>> {
+    async fn analyze_async_runtime(
+        &self,
+        snapshot: &RuntimeSnapshot,
+        report_id: Uuid,
+    ) -> Result<Vec<Finding>> {
         let mut findings = Vec::new();
-        
+
         // Check for tokio metrics if available
         // This would require tokio-metrics or tokio-console integration
-        
+
         Ok(findings)
     }
-    
+
     /// Network analyzer
-    async fn analyze_network(&self, snapshot: &RuntimeSnapshot, report_id: Uuid) -> Result<Vec<Finding>> {
+    async fn analyze_network(
+        &self,
+        snapshot: &RuntimeSnapshot,
+        report_id: Uuid,
+    ) -> Result<Vec<Finding>> {
         let mut findings = Vec::new();
-        
+
         for (name, iface) in &snapshot.network.interfaces {
             // High error rate
             let total_packets = iface.packets_received + iface.packets_transmitted;
             let total_errors = iface.errors_received + iface.errors_transmitted;
-            
+
             if total_packets > 1000 && total_errors > 0 {
                 let error_rate = total_errors as f64 / total_packets as f64;
                 if error_rate > 0.01 {
@@ -508,24 +545,33 @@ impl DiagnosticAnalyzer {
                 }
             }
         }
-        
+
         Ok(findings)
     }
-    
+
     /// Security analyzer
-    async fn analyze_security(&self, snapshot: &RuntimeSnapshot, report_id: Uuid) -> Result<Vec<Finding>> {
+    async fn analyze_security(
+        &self,
+        snapshot: &RuntimeSnapshot,
+        report_id: Uuid,
+    ) -> Result<Vec<Finding>> {
         let mut findings = Vec::new();
-        
+
         Ok(findings)
     }
-    
+
     /// Reliability analyzer
-    async fn analyze_reliability(&self, snapshot: &RuntimeSnapshot, report_id: Uuid) -> Result<Vec<Finding>> {
+    async fn analyze_reliability(
+        &self,
+        snapshot: &RuntimeSnapshot,
+        report_id: Uuid,
+    ) -> Result<Vec<Finding>> {
         let mut findings = Vec::new();
-        
+
         // Check process uptime for unexpected restarts
         let process = &snapshot.process;
-        if process.uptime < Duration::from_secs(300) { // Less than 5 minutes
+        if process.uptime < Duration::from_secs(300) {
+            // Less than 5 minutes
             let component = ComponentId::new("application", "sanad-dns");
             let finding = FindingBuilder::new(
                 report_id,
@@ -543,61 +589,71 @@ impl DiagnosticAnalyzer {
             .build();
             findings.push(finding);
         }
-        
+
         Ok(findings)
     }
-    
+
     /// Configuration analyzer
-    async fn analyze_configuration(&self, snapshot: &RuntimeSnapshot, report_id: Uuid) -> Result<Vec<Finding>> {
+    async fn analyze_configuration(
+        &self,
+        snapshot: &RuntimeSnapshot,
+        report_id: Uuid,
+    ) -> Result<Vec<Finding>> {
         let mut findings = Vec::new();
-        
+
         Ok(findings)
     }
-    
+
     async fn update_baselines(&self, snapshot: &RuntimeSnapshot) {
         let mut baselines = self.baselines.write();
-        
+
         // Update CPU baseline (exponential moving average)
         let cpu_usage = snapshot.cpu.global_usage as f64;
         baselines.cpu_baseline = Some(match baselines.cpu_baseline {
             Some(old) => old * 0.9 + cpu_usage * 0.1,
             None => cpu_usage,
         });
-        
+
         // Update memory baseline
-        let mem_usage = (snapshot.memory.used_bytes as f64 / snapshot.memory.total_bytes as f64) * 100.0;
+        let mem_usage =
+            (snapshot.memory.used_bytes as f64 / snapshot.memory.total_bytes as f64) * 100.0;
         baselines.memory_baseline = Some(match baselines.memory_baseline {
             Some(old) => old * 0.9 + mem_usage * 0.1,
             None => mem_usage,
         });
-        
+
         if let Some(dns) = &snapshot.dns_engine {
             // Update cache hit rate baseline
             baselines.cache_hit_rate_baseline = Some(match baselines.cache_hit_rate_baseline {
                 Some(old) => old * 0.9 + dns.cache.hit_rate * 0.1,
                 None => dns.cache.hit_rate,
             });
-            
+
             // Update DNS latency baselines
             baselines.dns_latency_p50_baseline = Some(match baselines.dns_latency_p50_baseline {
                 Some(old) => old * 0.9 + dns.avg_latency_ms * 0.1,
                 None => dns.avg_latency_ms,
             });
-            
+
             // Update upstream baselines
             for upstream in &dns.upstream {
-                let old_value = baselines.upstream_latency_baseline.get(&upstream.name).copied();
+                let old_value = baselines
+                    .upstream_latency_baseline
+                    .get(&upstream.name)
+                    .copied();
                 let new_value = match old_value {
                     Some(old) => old * 0.9 + upstream.avg_latency_ms * 0.1,
                     None => upstream.avg_latency_ms,
                 };
-                baselines.upstream_latency_baseline.insert(upstream.name.clone(), new_value);
+                baselines
+                    .upstream_latency_baseline
+                    .insert(upstream.name.clone(), new_value);
             }
         }
-        
+
         baselines.last_updated = Some(Utc::now());
     }
-    
+
     /// Get current baselines
     pub fn get_baselines(&self) -> PerformanceBaselines {
         self.baselines.read().clone()

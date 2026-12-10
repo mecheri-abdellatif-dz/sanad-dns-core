@@ -13,7 +13,9 @@ pub mod trie;
 
 pub use fst::FstIndex;
 pub use fuse::FuseIndex;
-pub use index::{FilterAction, FilterDecision, FilterEngine, FilterIndex, FilterIndexBuilder, FilterStats};
+pub use index::{
+    FilterAction, FilterDecision, FilterEngine, FilterIndex, FilterIndexBuilder, FilterStats,
+};
 pub use matcher::MatcherIndex;
 pub use snapshot::{FilterSnapshot, FilterSnapshotBuilder, ReloadReport, SnapshotManager};
 pub use trie::TrieIndex;

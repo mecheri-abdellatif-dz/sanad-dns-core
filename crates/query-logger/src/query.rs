@@ -1,9 +1,9 @@
 //! Query Log Entry Types
 
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
-use hickory_proto::rr::RecordType;
 use dns_protocol::DnsProtocol;
+use hickory_proto::rr::RecordType;
+use serde::{Deserialize, Serialize};
 
 /// Query log entry
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -91,7 +91,7 @@ pub struct QueryLogParams {
 mod tests {
     use super::*;
     use hickory_proto::rr::RecordType;
-    
+
     #[test]
     fn test_query_log_entry() {
         let entry = QueryLogEntry::new(
@@ -106,7 +106,7 @@ mod tests {
             None,
             Vec::new(),
         );
-        
+
         assert_eq!(entry.domain, "example.com");
         assert_eq!(entry.qtype, RecordType::A);
     }

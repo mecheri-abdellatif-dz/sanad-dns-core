@@ -10,9 +10,9 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use dashmap::DashMap;
-use hickory_proto::rr::{Name, RData, Record, RecordData, RecordType};
 use hickory_proto::rr::rdata::{A, AAAA, CNAME, MX, NS, NULL, PTR, SOA, TXT};
-use hickory_proto::serialize::binary::{BinDecoder, BinEncoder, BinEncodable, BinDecodable};
+use hickory_proto::rr::{Name, RData, Record, RecordData, RecordType};
+use hickory_proto::serialize::binary::{BinDecodable, BinDecoder, BinEncodable, BinEncoder};
 use quick_cache::sync::Cache as QuickCache;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
@@ -100,10 +100,7 @@ impl DnsCacheEntry {
         is_negative: bool,
         rcode: Option<u16>,
     ) -> Self {
-        let cached_records = records
-            .into_iter()
-            .map(CachedRecord::from)
-            .collect();
+        let cached_records = records.into_iter().map(CachedRecord::from).collect();
 
         Self {
             records: cached_records,
@@ -159,11 +156,14 @@ impl DnsCacheEntry {
     pub fn records_with_ttl(&self, ttl_policy: &TtlPolicy) -> Vec<Record> {
         let remaining_ttl = self.remaining_ttl(ttl_policy);
 
-        self.records.iter().map(|cr| {
-            let mut record = cr.to_record();
-            record.ttl = remaining_ttl;
-            record
-        }).collect()
+        self.records
+            .iter()
+            .map(|cr| {
+                let mut record = cr.to_record();
+                record.ttl = remaining_ttl;
+                record
+            })
+            .collect()
     }
 }
 
@@ -246,7 +246,11 @@ impl CachedRecord {
                         txt_chunks.push(chunk_str.to_string());
                     }
                 }
-                match TXT::try_new(txt_chunks.into_iter().map(|s| s.into_bytes().into_boxed_slice())) {
+                match TXT::try_new(
+                    txt_chunks
+                        .into_iter()
+                        .map(|s| s.into_bytes().into_boxed_slice()),
+                ) {
                     Ok(txt) => RData::TXT(txt),
                     Err(_) => RData::NULL(NULL::with(vec![])),
                 }
@@ -256,22 +260,14 @@ impl CachedRecord {
                 RData::NS(NS(ns_name))
             }
             RecordType::MX => {
-                let pref = decoder
-                    .read_u16()
-                    .ok()
-                    .map(|r| r.unverified())
-                    .unwrap_or(0);
+                let pref = decoder.read_u16().ok().map(|r| r.unverified()).unwrap_or(0);
                 let exch = Name::read(&mut decoder).unwrap_or_else(|_| Name::root());
                 RData::MX(MX::new(pref, exch))
             }
             RecordType::SOA => {
                 let mname = Name::read(&mut decoder).unwrap_or_else(|_| Name::root());
                 let rname = Name::read(&mut decoder).unwrap_or_else(|_| Name::root());
-                let serial = decoder
-                    .read_u32()
-                    .ok()
-                    .map(|r| r.unverified())
-                    .unwrap_or(0);
+                let serial = decoder.read_u32().ok().map(|r| r.unverified()).unwrap_or(0);
                 let refresh = decoder
                     .read_u32()
                     .ok()
@@ -287,12 +283,10 @@ impl CachedRecord {
                     .ok()
                     .map(|r| r.unverified() as i32)
                     .unwrap_or(0);
-                let minimum = decoder
-                    .read_u32()
-                    .ok()
-                    .map(|r| r.unverified())
-                    .unwrap_or(0);
-                RData::SOA(SOA::new(mname, rname, serial, refresh, retry, expire, minimum))
+                let minimum = decoder.read_u32().ok().map(|r| r.unverified()).unwrap_or(0);
+                RData::SOA(SOA::new(
+                    mname, rname, serial, refresh, retry, expire, minimum,
+                ))
             }
             RecordType::PTR => {
                 let ptr_name = Name::read(&mut decoder).unwrap_or_else(|_| Name::root());
@@ -320,7 +314,9 @@ struct CacheEntryWeighter;
 impl quick_cache::Weighter<DnsCacheKey, DnsCacheEntry> for CacheEntryWeighter {
     fn weight(&self, _key: &DnsCacheKey, entry: &DnsCacheEntry) -> u64 {
         // Estimate memory size of entry
-        let records_size: usize = entry.records.iter()
+        let records_size: usize = entry
+            .records
+            .iter()
             .map(|r| r.rdata.len() + 100) // approximate
             .sum();
         (records_size + 512) as u64 // base overhead
@@ -423,8 +419,12 @@ impl DnsCache {
         // Check negative cache first
         if let Some(entry) = self.negative_cache.get(key) {
             if !entry.is_expired(&self.ttl_policy) {
-                self.stats.negative_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                self.stats.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.stats
+                    .negative_hits
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.stats
+                    .hits
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 return Some(entry.clone());
             } else {
                 self.negative_cache.remove(key);
@@ -437,30 +437,42 @@ impl DnsCache {
 
         if let Some(entry) = shard.cache.get(key) {
             if !entry.is_expired(&self.ttl_policy) {
-                self.stats.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.stats
+                    .hits
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 return Some(entry.clone());
             } else if entry.can_serve_stale(&self.ttl_policy) {
                 // Serve stale
-                self.stats.stale_served.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                self.stats.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.stats
+                    .stale_served
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.stats
+                    .hits
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 return Some(entry.clone());
             }
         }
 
-        self.stats.misses.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.stats
+            .misses
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         None
     }
 
     /// Insert an entry into the cache
     pub fn insert(&self, key: DnsCacheKey, entry: DnsCacheEntry) {
-        self.stats.insertions.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.stats
+            .insertions
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 
         let shard_idx = self.shard_index(&key);
         let shard = &self.shards[shard_idx];
 
         // Check if we need to evict
         if shard.cache.len() >= shard.max_size {
-            self.stats.evictions.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.stats
+                .evictions
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
 
         if entry.is_negative {
@@ -475,7 +487,8 @@ impl DnsCache {
         let shard_idx = self.shard_index(key);
         let shard = &self.shards[shard_idx];
 
-        let removed = shard.cache.remove(key).is_some() || self.negative_cache.remove(key).is_some();
+        let removed =
+            shard.cache.remove(key).is_some() || self.negative_cache.remove(key).is_some();
         removed
     }
 
@@ -492,10 +505,22 @@ impl DnsCache {
         CacheStatsSnapshot {
             hits: self.stats.hits.load(std::sync::atomic::Ordering::Relaxed),
             misses: self.stats.misses.load(std::sync::atomic::Ordering::Relaxed),
-            insertions: self.stats.insertions.load(std::sync::atomic::Ordering::Relaxed),
-            evictions: self.stats.evictions.load(std::sync::atomic::Ordering::Relaxed),
-            negative_hits: self.stats.negative_hits.load(std::sync::atomic::Ordering::Relaxed),
-            stale_served: self.stats.stale_served.load(std::sync::atomic::Ordering::Relaxed),
+            insertions: self
+                .stats
+                .insertions
+                .load(std::sync::atomic::Ordering::Relaxed),
+            evictions: self
+                .stats
+                .evictions
+                .load(std::sync::atomic::Ordering::Relaxed),
+            negative_hits: self
+                .stats
+                .negative_hits
+                .load(std::sync::atomic::Ordering::Relaxed),
+            stale_served: self
+                .stats
+                .stale_served
+                .load(std::sync::atomic::Ordering::Relaxed),
             total_entries: self.total_entries(),
             hit_rate: self.stats.hit_rate(),
         }

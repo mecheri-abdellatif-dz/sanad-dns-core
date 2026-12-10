@@ -1,9 +1,9 @@
 //! Audit logging
 
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use serde::{Deserialize, Serialize};
 use tracing::{debug, warn};
 
 /// Audit log entry

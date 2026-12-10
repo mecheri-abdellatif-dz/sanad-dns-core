@@ -7,9 +7,9 @@ use std::path::Path;
 use std::time::Duration;
 use tokio::fs;
 use tokio::sync::broadcast;
-use tracing::{info, warn, error};
+use tracing::{error, info, warn};
 
-use crate::{ConfigLoader, ConfigValidator, SanadConfig, ConfigError};
+use crate::{ConfigError, ConfigLoader, ConfigValidator, SanadConfig};
 
 pub struct ConfigWatcher {
     config_path: String,
@@ -73,19 +73,17 @@ impl ConfigWatcher {
                             info!("Config file changed, reloading...");
 
                             match loader.load(&path).await {
-                                Ok(new_config) => {
-                                    match validator.validate(&new_config) {
-                                        Ok(()) => {
-                                            info!("Config reloaded successfully");
-                                            if reload_tx.send(new_config).is_err() {
-                                                warn!("No subscribers for config reload");
-                                            }
-                                        }
-                                        Err(e) => {
-                                            error!("Config validation failed: {}", e);
+                                Ok(new_config) => match validator.validate(&new_config) {
+                                    Ok(()) => {
+                                        info!("Config reloaded successfully");
+                                        if reload_tx.send(new_config).is_err() {
+                                            warn!("No subscribers for config reload");
                                         }
                                     }
-                                }
+                                    Err(e) => {
+                                        error!("Config validation failed: {}", e);
+                                    }
+                                },
                                 Err(e) => {
                                     error!("Failed to reload config: {}", e);
                                 }

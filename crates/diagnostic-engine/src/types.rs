@@ -1,10 +1,10 @@
 //! Core types for the diagnostic system
 
+use chrono::{DateTime, Utc};
+use schemars::{schema::InstanceType, schema::SchemaObject, JsonSchema, SchemaGenerator};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt;
-use chrono::{DateTime, Utc};
-use schemars::{JsonSchema, SchemaGenerator, schema::SchemaObject, schema::InstanceType};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{Finding, RuntimeSnapshot};
@@ -26,7 +26,7 @@ impl JsonSchema for FindingId {
     fn schema_name() -> String {
         "FindingId".to_string()
     }
-    
+
     fn json_schema(gen: &mut SchemaGenerator) -> schemars::schema::Schema {
         let mut schema = String::json_schema(gen);
         if let schemars::schema::Schema::Object(obj) = &mut schema {
@@ -55,7 +55,9 @@ impl fmt::Display for FindingId {
 }
 
 /// Finding severity
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
     Info,
@@ -78,7 +80,9 @@ impl fmt::Display for Severity {
 }
 
 /// Finding confidence level
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum Confidence {
     Low,
@@ -152,7 +156,7 @@ impl ComponentId {
             instance: None,
         }
     }
-    
+
     pub fn with_instance(subsystem: &str, name: &str, instance: &str) -> Self {
         Self {
             subsystem: subsystem.to_string(),
@@ -160,7 +164,7 @@ impl ComponentId {
             instance: Some(instance.to_string()),
         }
     }
-    
+
     pub fn full_name(&self) -> String {
         if let Some(inst) = &self.instance {
             format!("{}.{}.{}", self.subsystem, self.name, inst)
@@ -193,23 +197,23 @@ impl SourceLocation {
             evidence_id: None,
         }
     }
-    
+
     pub fn with_module(mut self, module: &str) -> Self {
         self.module = Some(module.to_string());
         self
     }
-    
+
     pub fn with_symbol(mut self, symbol: &str) -> Self {
         self.symbol = Some(symbol.to_string());
         self
     }
-    
+
     pub fn with_lines(mut self, start: u32, end: u32) -> Self {
         self.line_start = Some(start);
         self.line_end = Some(end);
         self
     }
-    
+
     pub fn with_evidence(mut self, evidence_id: Uuid) -> Self {
         self.evidence_id = Some(evidence_id);
         self
@@ -231,8 +235,13 @@ pub struct Evidence {
 
 impl Evidence {
     pub const MAX_SIZE: usize = 16 * 1024; // 16 KiB
-    
-    pub fn new(finding_id: FindingId, evidence_type: EvidenceType, description: &str, data: serde_json::Value) -> Self {
+
+    pub fn new(
+        finding_id: FindingId,
+        evidence_type: EvidenceType,
+        description: &str,
+        data: serde_json::Value,
+    ) -> Self {
         let json_str = serde_json::to_string(&data).unwrap_or_default();
         Self {
             id: Uuid::new_v4().to_string(),
@@ -245,15 +254,19 @@ impl Evidence {
             size_bytes: json_str.len(),
         }
     }
-    
+
     pub fn with_location(mut self, location: SourceLocation) -> Self {
         self.source_location = Some(location);
         self
     }
-    
+
     pub fn validate(&self) -> Result<(), String> {
         if self.size_bytes > Self::MAX_SIZE {
-            return Err(format!("Evidence exceeds max size: {} > {}", self.size_bytes, Self::MAX_SIZE));
+            return Err(format!(
+                "Evidence exceeds max size: {} > {}",
+                self.size_bytes,
+                Self::MAX_SIZE
+            ));
         }
         Ok(())
     }
@@ -347,7 +360,7 @@ impl TruncationInfo {
     pub fn none() -> Self {
         Self::default()
     }
-    
+
     pub fn with_reason(reason: &str, limit: &str, omitted: usize) -> Self {
         Self {
             truncated: true,
@@ -454,7 +467,7 @@ impl<T> ToolResult<T> {
             truncation: None,
         }
     }
-    
+
     pub fn err(error: &str) -> Self {
         Self {
             success: false,

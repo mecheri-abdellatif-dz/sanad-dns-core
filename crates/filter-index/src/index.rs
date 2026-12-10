@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
-use serde::Serialize;
 use filter_parser::{normalize_domain, AdGuardParser, FilterParser, FilterRule};
+use serde::Serialize;
 
 use crate::{ReloadReport, SnapshotManager};
 

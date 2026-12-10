@@ -19,15 +19,21 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-pub use self::analyzer::{DiagnosticAnalyzer, AnalyzerConfig};
-pub use self::collector::{MetricsCollector, CollectorConfig, DnsEngineMetrics};
-pub use self::engine::{DiagnosticEngine, DiagnosticConfig, DiagnosticRun};
-pub use self::finding::{Finding, ReproductionStatus, FindingBuilder};
-pub use self::types::{FindingId, Severity, Confidence, Category};
-pub use self::repository::{DiagnosticRepository, RepositoryConfig, DiagnosticReport};
-pub use self::schema::{validate_report, ReportSchema, FindingSchema};
-pub use self::snapshot::{RuntimeSnapshot, DnsEngineSnapshot, CacheSnapshot, FilterSnapshot, UpstreamSnapshot};
-pub use self::types::{ComponentHealth, ComponentId, Evidence, SourceLocation, Recommendation, TruncationInfo, InvestigationPackage, ComponentMap, ReproductionInfo, Cursor, CursorDirection, FindingsFilter, ToolResult, EvidenceType};
+pub use self::analyzer::{AnalyzerConfig, DiagnosticAnalyzer};
+pub use self::collector::{CollectorConfig, DnsEngineMetrics, MetricsCollector};
+pub use self::engine::{DiagnosticConfig, DiagnosticEngine, DiagnosticRun};
+pub use self::finding::{Finding, FindingBuilder, ReproductionStatus};
+pub use self::repository::{DiagnosticReport, DiagnosticRepository, RepositoryConfig};
+pub use self::schema::{validate_report, FindingSchema, ReportSchema};
+pub use self::snapshot::{
+    CacheSnapshot, DnsEngineSnapshot, FilterSnapshot, RuntimeSnapshot, UpstreamSnapshot,
+};
+pub use self::types::{Category, Confidence, FindingId, Severity};
+pub use self::types::{
+    ComponentHealth, ComponentId, ComponentMap, Cursor, CursorDirection, Evidence, EvidenceType,
+    FindingsFilter, InvestigationPackage, Recommendation, ReproductionInfo, SourceLocation,
+    ToolResult, TruncationInfo,
+};
 
 /// Diagnostic system health status
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

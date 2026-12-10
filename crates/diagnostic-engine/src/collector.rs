@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use super::analyzer::DiagnosticAnalyzer;
 use super::repository::DiagnosticRepository;
-use super::snapshot::{RuntimeSnapshot, DnsEngineSnapshot};
+use super::snapshot::{DnsEngineSnapshot, RuntimeSnapshot};
 
 /// Trait for DNS engine metrics - implemented by DNS engine crates
 pub trait DnsEngineMetrics: Send + Sync {
@@ -68,12 +68,12 @@ impl MetricsCollector {
             running: Arc::new(RwLock::new(false)),
         }
     }
-    
+
     pub fn with_dns_engine(mut self, engine: Arc<dyn DnsEngineMetrics>) -> Self {
         self.dns_engine = Some(engine);
         self
     }
-    
+
     /// Start the collector
     pub async fn start(&self) -> Result<()> {
         let mut running = self.running.write();
@@ -82,27 +82,27 @@ impl MetricsCollector {
         }
         *running = true;
         drop(running);
-        
+
         let (tx, mut rx) = broadcast::channel(1);
         *self.shutdown_tx.write() = Some(tx);
-        
+
         let config = self.config.clone();
         let analyzer = self.analyzer.clone();
         let repository = self.repository.clone();
         let dns_engine = self.dns_engine.clone();
         let history = self.history.clone();
         let running = self.running.clone();
-        
+
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(config.interval_seconds));
-            
+
             loop {
                 tokio::select! {
                     _ = interval.tick() => {
                         if !*running.read() {
                             break;
                         }
-                        
+
                         if let Err(e) = Self::collect_once(
                             &config,
                             &analyzer,
@@ -119,23 +119,23 @@ impl MetricsCollector {
                 }
             }
         });
-        
+
         Ok(())
     }
-    
+
     /// Stop the collector
     pub async fn stop(&self) -> Result<()> {
         let mut running = self.running.write();
         *running = false;
         drop(running);
-        
+
         if let Some(tx) = self.shutdown_tx.write().take() {
             let _ = tx.send(());
         }
-        
+
         Ok(())
     }
-    
+
     async fn collect_once(
         config: &CollectorConfig,
         analyzer: &Arc<DiagnosticAnalyzer>,
@@ -145,7 +145,7 @@ impl MetricsCollector {
     ) -> Result<()> {
         // Capture runtime snapshot
         let mut snapshot = RuntimeSnapshot::capture().await?;
-        
+
         // Add DNS engine snapshot if available
         if config.enable_dns_metrics {
             if let Some(engine) = dns_engine {
@@ -153,19 +153,19 @@ impl MetricsCollector {
                 snapshot = snapshot.with_dns_engine(dns_snapshot);
             }
         }
-        
+
         // Run analysis
         let report_id = Uuid::new_v4();
         let findings = analyzer.analyze(&snapshot, report_id).await?;
-        
+
         // Store findings
         for finding in &findings {
             repository.store_finding(finding.clone())?;
         }
-        
+
         // Store evidence (would be created during analysis)
         // For now, skip evidence storage
-        
+
         // Store snapshot in history
         {
             let mut hist = history.write();
@@ -174,29 +174,29 @@ impl MetricsCollector {
                 hist.remove(0);
             }
         }
-        
+
         Ok(())
     }
-    
+
     async fn capture_dns_snapshot(engine: &Arc<dyn DnsEngineMetrics>) -> DnsEngineSnapshot {
         engine.get_engine_stats()
     }
-    
+
     /// Get recent history
     pub fn history(&self) -> Vec<RuntimeSnapshot> {
         self.history.read().clone()
     }
-    
+
     /// Get latest snapshot
     pub fn latest(&self) -> Option<RuntimeSnapshot> {
         self.history.read().last().cloned()
     }
-    
+
     /// Check if running
     pub fn is_running(&self) -> bool {
         *self.running.read()
     }
-    
+
     /// Force a collection cycle
     pub async fn collect_now(&self) -> Result<()> {
         Self::collect_once(
@@ -205,6 +205,7 @@ impl MetricsCollector {
             &self.repository,
             &self.dns_engine,
             &self.history,
-        ).await
+        )
+        .await
     }
 }

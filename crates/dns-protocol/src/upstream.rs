@@ -3,26 +3,29 @@
 //! Provides clients for querying upstream DNS servers over various protocols:
 //! UDP, TCP, DoT (DNS over TLS), DoH (DNS over HTTPS), DoQ (DNS over QUIC)
 
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-use std::net::{IpAddr, SocketAddr};
 use anyhow::{Context, Result};
-use tokio::sync::Semaphore;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tracing::debug;
 use hickory_proto::op::{Message, ResponseCode};
-use rustls::ClientConfig as TlsClientConfig;
-use rustls::RootCertStore;
-use tokio_rustls::rustls::{ClientConfig as TokioRustlsClientConfig, RootCertStore as TokioRootCertStore, ServerName as TokioRustlsServerName};
-use tokio::net::{UdpSocket, TcpStream};
-use tokio_rustls::TlsConnector;
+use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper_util::{client::legacy::Client, rt::TokioExecutor};
-use http_body_util::{BodyExt, Full};
 use quinn::{ClientConfig as QuinnClientConfig, Endpoint, TransportConfig};
+use rustls::ClientConfig as TlsClientConfig;
+use rustls::RootCertStore;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpStream, UdpSocket};
+use tokio::sync::Semaphore;
+use tokio_rustls::rustls::{
+    ClientConfig as TokioRustlsClientConfig, RootCertStore as TokioRootCertStore,
+    ServerName as TokioRustlsServerName,
+};
+use tokio_rustls::TlsConnector;
+use tracing::debug;
 
+use crate::dns_message::{parse_message, serialize_message};
 use crate::{DnsProtocol, DnsRequest, DnsResponse};
-use crate::dns_message::{serialize_message, parse_message};
 
 /// Upstream server configuration
 #[derive(Debug, Clone)]
@@ -82,27 +85,36 @@ pub struct UpstreamStats {
 
 impl UpstreamStats {
     pub fn record_success(&self, latency_ms: u64) {
-        self.queries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.successes.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.total_latency_ms.fetch_add(latency_ms, std::sync::atomic::Ordering::Relaxed);
+        self.queries
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.successes
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.total_latency_ms
+            .fetch_add(latency_ms, std::sync::atomic::Ordering::Relaxed);
     }
-    
+
     pub fn record_failure(&self) {
-        self.queries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.failures.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.queries
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.failures
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
-    
+
     pub fn record_timeout(&self) {
-        self.queries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.timeouts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.queries
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.timeouts
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
-    
+
     pub fn avg_latency_ms(&self) -> f64 {
         let queries = self.successes.load(std::sync::atomic::Ordering::Relaxed);
         if queries == 0 {
             0.0
         } else {
-            let total = self.total_latency_ms.load(std::sync::atomic::Ordering::Relaxed);
+            let total = self
+                .total_latency_ms
+                .load(std::sync::atomic::Ordering::Relaxed);
             total as f64 / queries as f64
         }
     }
@@ -113,7 +125,7 @@ impl UpstreamClient {
     pub async fn new(config: UpstreamConfig) -> Result<Self> {
         let semaphore = Arc::new(Semaphore::new(config.max_concurrent));
         let stats = Arc::new(UpstreamStats::default());
-        
+
         let mut client = Self {
             config: config.clone(),
             udp_socket: None,
@@ -123,13 +135,13 @@ impl UpstreamClient {
             semaphore,
             stats,
         };
-        
+
         // Initialize protocol-specific connections
         client.init_connections().await?;
-        
+
         Ok(client)
     }
-    
+
     async fn init_connections(&mut self) -> Result<()> {
         match self.config.protocol {
             DnsProtocol::Udp | DnsProtocol::Tcp => {
@@ -147,74 +159,83 @@ impl UpstreamClient {
         }
         Ok(())
     }
-    
+
     async fn init_udp_tcp(&mut self) -> Result<()> {
         // Create UDP socket
-        let socket = UdpSocket::bind("0.0.0.0:0").await
+        let socket = UdpSocket::bind("0.0.0.0:0")
+            .await
             .context("Failed to bind UDP socket")?;
-        socket.connect(self.config.address).await
+        socket
+            .connect(self.config.address)
+            .await
             .context("Failed to connect UDP socket")?;
         self.udp_socket = Some(socket);
-        
+
         Ok(())
     }
-    
+
     async fn init_dot(&mut self) -> Result<()> {
-        let _tls_config = self.config.tls_config.clone()
+        let _tls_config = self
+            .config
+            .tls_config
+            .clone()
             .unwrap_or_else(|| Self::default_tls_config());
-        
+
         let connector = TlsConnector::from(Arc::new(Self::build_tokio_rustls_config()));
         self.tcp_connector = Some(connector);
-        
+
         Ok(())
     }
-    
+
     async fn init_doh(&mut self) -> Result<()> {
         let mut connector = hyper_util::client::legacy::connect::HttpConnector::new();
         connector.set_nodelay(true);
         connector.set_keepalive(Some(Duration::from_secs(30)));
-        
+
         let client: Client<_, Full<Bytes>> = Client::builder(TokioExecutor::new())
             .pool_idle_timeout(Duration::from_secs(30))
             .build(connector);
-        
+
         self.http_client = Some(client);
         Ok(())
     }
-    
+
     async fn init_doq(&mut self) -> Result<()> {
-        let tls_config = self.config.tls_config.as_ref()
+        let tls_config = self
+            .config
+            .tls_config
+            .as_ref()
             .cloned()
             .unwrap_or_else(|| Self::default_tls_config());
-        
+
         // quinn 0.11 with rustls-aws-lc-rs: use QuicClientConfig
         let crypto = quinn::crypto::rustls::QuicClientConfig::try_from(tls_config)
             .context("Failed to create QUIC client crypto config")?;
-        
+
         let mut client_config = QuinnClientConfig::new(Arc::new(crypto));
         let mut transport_config = TransportConfig::default();
         transport_config.max_idle_timeout(Some(Duration::from_secs(30).try_into().unwrap()));
         transport_config.keep_alive_interval(Some(Duration::from_secs(10)));
         client_config.transport_config(Arc::new(transport_config));
-        
+
         let endpoint = Endpoint::client("0.0.0.0:0".parse().unwrap())
             .context("Failed to bind QUIC endpoint")?;
-        
+
         self.quinn_endpoint = Some(endpoint);
         Ok(())
     }
-    
+
     fn default_tls_config() -> TlsClientConfig {
         let mut root_store = RootCertStore::empty();
         for ta in webpki_roots::TLS_SERVER_ROOTS.iter() {
             let _ = root_store.add(rustls::pki_types::CertificateDer::from(ta.subject.to_vec()));
         }
-        
+
         TlsClientConfig::builder()
             .with_root_certificates(root_store)
             .with_no_client_auth()
     }
-    
+
     fn build_tokio_rustls_config() -> TokioRustlsClientConfig {
         // Build a tokio-rustls ClientConfig (rustls 0.21) for TlsConnector
         let mut root_store = TokioRootCertStore::empty();
@@ -227,12 +248,12 @@ impl UpstreamClient {
             .with_root_certificates(root_store)
             .with_no_client_auth()
     }
-    
+
     /// Query the upstream server
     pub async fn query(&self, request: &Message) -> Result<Message> {
         let _permit = self.semaphore.acquire().await?;
         let start = Instant::now();
-        
+
         let result = match self.config.protocol {
             DnsProtocol::Udp => self.query_udp(request).await,
             DnsProtocol::Tcp => self.query_tcp(request).await,
@@ -240,9 +261,9 @@ impl UpstreamClient {
             DnsProtocol::DoH => self.query_doh(request).await,
             DnsProtocol::DoQ => self.query_doq(request).await,
         };
-        
+
         let latency = start.elapsed().as_millis() as u64;
-        
+
         match &result {
             Ok(response) => {
                 if response.metadata.response_code == ResponseCode::NoError {
@@ -255,151 +276,188 @@ impl UpstreamClient {
                 self.stats.record_failure();
             }
         }
-        
+
         result
     }
-    
+
     /// Query via UDP
     async fn query_udp(&self, request: &Message) -> Result<Message> {
-        let socket = self.udp_socket.as_ref()
+        let socket = self
+            .udp_socket
+            .as_ref()
             .context("UDP socket not initialized")?;
-        
+
         let data = serialize_message(request)?;
-        
+
         // Send with timeout
         let send_fut = socket.send(&data);
         let _ = tokio::time::timeout(self.config.timeout, send_fut).await??;
-        
+
         // Receive with timeout
         let mut buf = vec![0u8; 4096];
         let recv_fut = socket.recv(&mut buf);
         let len = tokio::time::timeout(self.config.timeout, recv_fut).await??;
-        
+
         buf.truncate(len);
         let response = parse_message(&buf)?;
-        
+
         if response.metadata.id != request.metadata.id {
             return Err(anyhow::anyhow!("Response ID mismatch"));
         }
-        
+
         Ok(response)
     }
-    
+
     /// Query via TCP
     async fn query_tcp(&self, request: &Message) -> Result<Message> {
-        let mut stream = TcpStream::connect(self.config.address).await
+        let mut stream = TcpStream::connect(self.config.address)
+            .await
             .context("Failed to connect TCP")?;
-        
+
         let data = serialize_message(request)?;
         let len = (data.len() as u16).to_be_bytes();
-        
+
         // Send length + data
         tokio::time::timeout(self.config.timeout, async {
             stream.write_all(&len).await?;
             stream.write_all(&data).await?;
             Ok::<(), anyhow::Error>(())
-        }).await??;
-        
+        })
+        .await??;
+
         // Read length
         let mut len_buf = [0u8; 2];
         tokio::time::timeout(self.config.timeout, async {
             stream.read_exact(&mut len_buf).await
-        }).await??;
+        })
+        .await??;
         let msg_len = u16::from_be_bytes(len_buf) as usize;
-        
+
         // Read message
         let mut buf = vec![0u8; msg_len];
         tokio::time::timeout(self.config.timeout, async {
             stream.read_exact(&mut buf).await
-        }).await??;
-        
+        })
+        .await??;
+
         let response = parse_message(&buf)?;
-        
+
         if response.metadata.id != request.metadata.id {
             return Err(anyhow::anyhow!("Response ID mismatch"));
         }
-        
+
         Ok(response)
     }
-    
+
     /// Query via DoT (DNS over TLS)
     async fn query_dot(&self, request: &Message) -> Result<Message> {
-        let connector = self.tcp_connector.as_ref()
+        let connector = self
+            .tcp_connector
+            .as_ref()
             .context("DoT connector not initialized")?;
-        
-        let stream = TcpStream::connect(self.config.address).await
+
+        let stream = TcpStream::connect(self.config.address)
+            .await
             .context("Failed to connect TCP for DoT")?;
-        
+
         let ip_str = self.config.address.ip().to_string();
-        let hostname = self.config.hostname.as_ref()
+        let hostname = self
+            .config
+            .hostname
+            .as_ref()
             .map(|h| TokioRustlsServerName::try_from(h.as_str()).unwrap())
             .or_else(|| TokioRustlsServerName::try_from(ip_str.as_str()).ok())
             .context("No hostname for DoT SNI")?;
-        
-        let tls_stream = connector.connect(hostname, stream).await
+
+        let tls_stream = connector
+            .connect(hostname, stream)
+            .await
             .context("TLS handshake failed")?;
-        
+
         let (mut reader, mut writer) = tokio::io::split(tls_stream);
-        
+
         let data = serialize_message(request)?;
         let len = (data.len() as u16).to_be_bytes();
-        
+
         // Send
         tokio::time::timeout(self.config.timeout, async {
             writer.write_all(&len).await?;
             writer.write_all(&data).await?;
             writer.flush().await?;
             Ok::<(), anyhow::Error>(())
-        }).await??;
-        
+        })
+        .await??;
+
         // Read response
         let mut len_buf = [0u8; 2];
         tokio::time::timeout(self.config.timeout, async {
             reader.read_exact(&mut len_buf).await
-        }).await??;
+        })
+        .await??;
         let msg_len = u16::from_be_bytes(len_buf) as usize;
-        
+
         let mut buf = vec![0u8; msg_len];
         tokio::time::timeout(self.config.timeout, async {
             reader.read_exact(&mut buf).await
-        }).await??;
-        
+        })
+        .await??;
+
         let response = parse_message(&buf)?;
-        
+
         if response.metadata.id != request.metadata.id {
             return Err(anyhow::anyhow!("Response ID mismatch"));
         }
-        
+
         Ok(response)
     }
-    
+
     /// Query via DoH (DNS over HTTPS)
     async fn query_doh(&self, request: &Message) -> Result<Message> {
-        let client = self.http_client.as_ref()
+        let client = self
+            .http_client
+            .as_ref()
             .context("DoH client not initialized")?;
-        
+
         let data = serialize_message(request)?;
-        
+
         let url = if self.config.address.port() == 443 {
-            format!("https://{}{}", 
-                self.config.hostname.as_ref().unwrap_or(&self.config.address.ip().to_string()),
-                self.config.http_config.as_ref().map(|c| c.path.as_str()).unwrap_or("/dns-query"))
+            format!(
+                "https://{}{}",
+                self.config
+                    .hostname
+                    .as_ref()
+                    .unwrap_or(&self.config.address.ip().to_string()),
+                self.config
+                    .http_config
+                    .as_ref()
+                    .map(|c| c.path.as_str())
+                    .unwrap_or("/dns-query")
+            )
         } else {
-            format!("https://{}:{}{}",
-                self.config.hostname.as_ref().unwrap_or(&self.config.address.ip().to_string()),
+            format!(
+                "https://{}:{}{}",
+                self.config
+                    .hostname
+                    .as_ref()
+                    .unwrap_or(&self.config.address.ip().to_string()),
                 self.config.address.port(),
-                self.config.http_config.as_ref().map(|c| c.path.as_str()).unwrap_or("/dns-query"))
+                self.config
+                    .http_config
+                    .as_ref()
+                    .map(|c| c.path.as_str())
+                    .unwrap_or("/dns-query")
+            )
         };
-        
+
         let default_http = HttpConfig::default();
         let http_config = self.config.http_config.as_ref().unwrap_or(&default_http);
-        
+
         let req = if http_config.method == "GET" && !http_config.use_json {
             // GET with base64url encoded body
-            use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+            use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
             let encoded = URL_SAFE_NO_PAD.encode(&data);
             let url_with_query = format!("{}?dns={}", url, encoded);
-            
+
             hyper::Request::builder()
                 .method("GET")
                 .uri(url_with_query)
@@ -412,89 +470,112 @@ impl UpstreamClient {
                 .uri(url)
                 .header("content-type", "application/dns-message")
                 .header("accept", "application/dns-message");
-            
+
             for (k, v) in &http_config.headers {
                 builder = builder.header(k, v);
             }
-            
+
             builder.body(Full::new(Bytes::from(data)))?
         };
-        
+
         let response = tokio::time::timeout(self.config.timeout, client.request(req)).await??;
-        
+
         if response.status() != 200 {
             return Err(anyhow::anyhow!("DoH HTTP error: {}", response.status()));
         }
-        
+
         let body = response.into_body();
         let bytes = body.collect().await?.to_bytes();
         let response_msg = parse_message(&bytes)?;
-        
+
         if response_msg.metadata.id != request.metadata.id {
             return Err(anyhow::anyhow!("Response ID mismatch"));
         }
-        
+
         Ok(response_msg)
     }
-    
+
     /// Query via DoQ (DNS over QUIC)
     async fn query_doq(&self, request: &Message) -> Result<Message> {
-        let endpoint = self.quinn_endpoint.as_ref()
+        let endpoint = self
+            .quinn_endpoint
+            .as_ref()
             .context("DoQ endpoint not initialized")?;
-        
-        let hostname_str = self.config.hostname.clone()
+
+        let hostname_str = self
+            .config
+            .hostname
+            .clone()
             .unwrap_or_else(|| self.config.address.ip().to_string());
-        
-        let connection = endpoint.connect(self.config.address, &hostname_str)?
+
+        let connection = endpoint
+            .connect(self.config.address, &hostname_str)?
             .await
             .context("QUIC connection failed")?;
-        
-        let (mut send, mut recv) = connection.open_bi().await
+
+        let (mut send, mut recv) = connection
+            .open_bi()
+            .await
             .context("Failed to open QUIC stream")?;
-        
+
         let data = serialize_message(request)?;
         let len = (data.len() as u16).to_be_bytes();
-        
+
         // Send
         tokio::time::timeout(self.config.timeout, async {
             send.write_all(&len).await?;
             send.write_all(&data).await?;
             send.finish()?;
             Ok::<(), anyhow::Error>(())
-        }).await??;
-        
+        })
+        .await??;
+
         // Read response
         let mut len_buf = [0u8; 2];
         tokio::time::timeout(self.config.timeout, async {
             recv.read_exact(&mut len_buf).await
-        }).await??;
+        })
+        .await??;
         let msg_len = u16::from_be_bytes(len_buf) as usize;
-        
+
         let mut buf = vec![0u8; msg_len];
         tokio::time::timeout(self.config.timeout, async {
             recv.read_exact(&mut buf).await
-        }).await??;
-        
+        })
+        .await??;
+
         let response = parse_message(&buf)?;
-        
+
         if response.metadata.id != request.metadata.id {
             return Err(anyhow::anyhow!("Response ID mismatch"));
         }
-        
+
         Ok(response)
     }
-    
+
     /// Get upstream statistics
     pub fn stats(&self) -> UpstreamStatsSnapshot {
         UpstreamStatsSnapshot {
-            queries: self.stats.queries.load(std::sync::atomic::Ordering::Relaxed),
-            successes: self.stats.successes.load(std::sync::atomic::Ordering::Relaxed),
-            failures: self.stats.failures.load(std::sync::atomic::Ordering::Relaxed),
-            timeouts: self.stats.timeouts.load(std::sync::atomic::Ordering::Relaxed),
+            queries: self
+                .stats
+                .queries
+                .load(std::sync::atomic::Ordering::Relaxed),
+            successes: self
+                .stats
+                .successes
+                .load(std::sync::atomic::Ordering::Relaxed),
+            failures: self
+                .stats
+                .failures
+                .load(std::sync::atomic::Ordering::Relaxed),
+            timeouts: self
+                .stats
+                .timeouts
+                .load(std::sync::atomic::Ordering::Relaxed),
             avg_latency_ms: self.stats.avg_latency_ms(),
         }
     }
-    
+
     /// Get config
     pub fn config(&self) -> &UpstreamConfig {
         &self.config
@@ -532,7 +613,7 @@ impl UpstreamPool {
     pub fn new(clients: Vec<UpstreamClient>, strategy: UpstreamSelectionStrategy) -> Self {
         Self { clients, strategy }
     }
-    
+
     pub async fn query(&self, request: &Message) -> Result<Message> {
         match self.strategy {
             UpstreamSelectionStrategy::Parallel => self.query_parallel(request).await,
@@ -541,18 +622,19 @@ impl UpstreamPool {
             UpstreamSelectionStrategy::Random => self.query_random(request).await,
         }
     }
-    
+
     async fn query_parallel(&self, request: &Message) -> Result<Message> {
         use futures::future::join_all;
-        
-        let futures: Vec<_> = self.clients.iter()
-            .map(|c| c.query(request))
-            .collect();
-        
+
+        let futures: Vec<_> = self.clients.iter().map(|c| c.query(request)).collect();
+
         let results = join_all(futures).await;
-        results.into_iter().next().ok_or_else(|| anyhow::anyhow!("All upstreams failed"))?
+        results
+            .into_iter()
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("All upstreams failed"))?
     }
-    
+
     async fn query_sequential(&self, request: &Message) -> Result<Message> {
         for client in &self.clients {
             match client.query(request).await {
@@ -565,14 +647,12 @@ impl UpstreamPool {
         }
         Err(anyhow::anyhow!("All upstreams failed"))
     }
-    
+
     async fn query_fastest(&self, request: &Message) -> Result<Message> {
         use futures::future::join_all;
-        
-        let futures: Vec<_> = self.clients.iter()
-            .map(|c| c.query(request))
-            .collect();
-        
+
+        let futures: Vec<_> = self.clients.iter().map(|c| c.query(request)).collect();
+
         let results = join_all(futures).await;
         for result in results {
             if let Ok(r) = result {
@@ -581,14 +661,14 @@ impl UpstreamPool {
         }
         Err(anyhow::anyhow!("All upstreams failed"))
     }
-    
+
     async fn query_random(&self, request: &Message) -> Result<Message> {
         use rand::seq::SliceRandom;
         use rand::thread_rng;
-        
+
         let mut indices: Vec<usize> = (0..self.clients.len()).collect();
         indices.shuffle(&mut thread_rng());
-        
+
         for idx in indices {
             match self.clients[idx].query(request).await {
                 Ok(response) => return Ok(response),
@@ -600,7 +680,7 @@ impl UpstreamPool {
         }
         Err(anyhow::anyhow!("All upstreams failed"))
     }
-    
+
     pub fn stats(&self) -> Vec<UpstreamStatsSnapshot> {
         self.clients.iter().map(|c| c.stats()).collect()
     }
@@ -610,9 +690,9 @@ impl UpstreamPool {
 mod tests {
     use super::*;
     use hickory_proto::op::Message;
-    use hickory_proto::rr::{Name, RecordType, DNSClass};
+    use hickory_proto::rr::{DNSClass, Name, RecordType};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-    
+
     #[test]
     fn test_upstream_config() {
         let config = UpstreamConfig {
@@ -628,11 +708,11 @@ mod tests {
             enable_dnssec: false,
             validate_hostname: true,
         };
-        
+
         assert_eq!(config.protocol, DnsProtocol::Udp);
         assert_eq!(config.address.port(), 53);
     }
-    
+
     #[test]
     fn test_upstream_selection_strategy() {
         assert_eq!(UpstreamSelectionStrategy::Parallel as u8, 0);

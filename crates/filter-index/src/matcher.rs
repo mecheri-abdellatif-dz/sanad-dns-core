@@ -147,6 +147,11 @@ mod tests {
         let parser = AdGuardParser;
         let rules = vec![parser.parse("||*.example.com^").unwrap()];
         let bytes = MatcherIndex::new(&rules).unwrap().to_bytes().unwrap();
-        assert_eq!(MatcherIndex::from_bytes(&bytes).unwrap().matching("a.example.com"), [0]);
+        assert_eq!(
+            MatcherIndex::from_bytes(&bytes)
+                .unwrap()
+                .matching("a.example.com"),
+            [0]
+        );
     }
 }

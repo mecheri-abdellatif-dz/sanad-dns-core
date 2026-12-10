@@ -4,13 +4,13 @@
 //! Supports AdGuardHome.yaml migration format.
 
 use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::IpAddr;
 use tokio::fs;
-use serde::{Deserialize, Serialize};
 
 use crate::config::*;
-use crate::{SanadConfig, ConfigError};
+use crate::{ConfigError, SanadConfig};
 
 pub struct ConfigLoader {
     pub config_path: Option<String>,
@@ -32,7 +32,8 @@ impl ConfigLoader {
             .await
             .with_context(|| format!("Failed to read config file: {}", path))?;
 
-        self.parse(&content).with_context(|| format!("Failed to parse config: {}", path))
+        self.parse(&content)
+            .with_context(|| format!("Failed to parse config: {}", path))
     }
 
     /// Load configuration from string
@@ -48,8 +49,8 @@ impl ConfigLoader {
 
     /// Parse AdGuardHome.yaml format and convert to SANAD-DNS
     fn parse_adguard_format(&self, content: &str) -> Result<SanadConfig> {
-        let adguard: AdGuardConfig = serde_yaml::from_str(content)
-            .context("Failed to parse as AdGuardHome.yaml")?;
+        let adguard: AdGuardConfig =
+            serde_yaml::from_str(content).context("Failed to parse as AdGuardHome.yaml")?;
 
         Ok(self.convert_adguard_config(adguard))
     }
@@ -79,12 +80,18 @@ impl ConfigLoader {
 
         // Clients
         if let Some(clients) = adguard.clients {
-            config.clients = clients.into_iter().map(|c| self.convert_client_config(c)).collect();
+            config.clients = clients
+                .into_iter()
+                .map(|c| self.convert_client_config(c))
+                .collect();
         }
 
         // Blocked services
         if let Some(services) = adguard.blocked_services {
-            config.blocked_services = services.into_iter().map(|s| self.convert_blocked_service(s)).collect();
+            config.blocked_services = services
+                .into_iter()
+                .map(|s| self.convert_blocked_service(s))
+                .collect();
         }
 
         // Safe search
@@ -109,7 +116,10 @@ impl ConfigLoader {
         DnsConfig {
             listen_address: dns.bind_host.unwrap_or_else(|| "0.0.0.0".to_string()),
             port: dns.port.unwrap_or(53),
-            upstream_servers: dns.upstream_dns.unwrap_or_default().into_iter()
+            upstream_servers: dns
+                .upstream_dns
+                .unwrap_or_default()
+                .into_iter()
                 .map(|u| UpstreamConfig::new(u))
                 .collect(),
             upstream_selection: match dns.upstream_mode.as_deref() {
@@ -155,13 +165,19 @@ impl ConfigLoader {
                 enforce_duckduckgo: false,
             },
             blocked_response_ttl: filtering.blocked_response_ttl.unwrap_or(10) as u32,
-            custom_rules: filtering.rules.unwrap_or_default().into_iter()
+            custom_rules: filtering
+                .rules
+                .unwrap_or_default()
+                .into_iter()
                 .map(|r| self.parse_filter_rule(&r))
                 .filter_map(|r| r)
                 .collect(),
             filter_lists: Vec::new(),
             allow_lists: Vec::new(),
-            rewrite_rules: filtering.rewrites.unwrap_or_default().into_iter()
+            rewrite_rules: filtering
+                .rewrites
+                .unwrap_or_default()
+                .into_iter()
                 .map(|r| RewriteRuleConfig {
                     domain: r.domain,
                     answer: r.answer,
@@ -180,24 +196,40 @@ impl ConfigLoader {
         let (rule_type, action, pattern) = if rule.starts_with("@@") {
             // Exception rule
             let pattern = rule[2..].trim();
-            (FilterRuleType::Domain, FilterAction::Allow, pattern.to_string())
+            (
+                FilterRuleType::Domain,
+                FilterAction::Allow,
+                pattern.to_string(),
+            )
         } else if rule.starts_with("||") && rule.ends_with('^') {
             // Domain rule
-            let pattern = rule[2..rule.len()-1].trim().to_string();
+            let pattern = rule[2..rule.len() - 1].trim().to_string();
             (FilterRuleType::Domain, FilterAction::Block, pattern)
         } else if rule.starts_with('|') && rule.ends_with('|') {
             // URL rule
-            let pattern = rule[1..rule.len()-1].trim().to_string();
+            let pattern = rule[1..rule.len() - 1].trim().to_string();
             (FilterRuleType::Url, FilterAction::Block, pattern)
         } else if rule.starts_with("##") || rule.starts_with("#@#") {
             // Cosmetic rule
-            (FilterRuleType::Cosmetic, FilterAction::Block, rule.to_string())
+            (
+                FilterRuleType::Cosmetic,
+                FilterAction::Block,
+                rule.to_string(),
+            )
         } else if rule.contains('*') || rule.contains('?') {
             // Wildcard rule
-            (FilterRuleType::Wildcard, FilterAction::Block, rule.to_string())
+            (
+                FilterRuleType::Wildcard,
+                FilterAction::Block,
+                rule.to_string(),
+            )
         } else {
             // Hosts or domain
-            (FilterRuleType::Domain, FilterAction::Block, rule.to_string())
+            (
+                FilterRuleType::Domain,
+                FilterAction::Block,
+                rule.to_string(),
+            )
         };
 
         Some(FilterRuleConfig {
@@ -211,7 +243,9 @@ impl ConfigLoader {
     fn convert_query_log_config(&self, querylog: AdGuardQueryLogConfig) -> QueryLogConfig {
         QueryLogConfig {
             enabled: querylog.enabled.unwrap_or(true),
-            path: querylog.path.unwrap_or_else(|| "/var/log/sanad-dns/query.log".to_string()),
+            path: querylog
+                .path
+                .unwrap_or_else(|| "/var/log/sanad-dns/query.log".to_string()),
             retention_days: querylog.retention_days.unwrap_or(30) as u32,
             max_size_mb: querylog.max_size.unwrap_or(100) as u64,
             anonymize_clients: querylog.anonymize.unwrap_or(false),
@@ -224,7 +258,9 @@ impl ConfigLoader {
     fn convert_statistics_config(&self, stats: AdGuardStatisticsConfig) -> StatisticsConfig {
         StatisticsConfig {
             enabled: stats.enabled.unwrap_or(true),
-            path: stats.path.unwrap_or_else(|| "/var/lib/sanad-dns/statistics".to_string()),
+            path: stats
+                .path
+                .unwrap_or_else(|| "/var/lib/sanad-dns/statistics".to_string()),
             retention_days: stats.retention_days.unwrap_or(365) as u32,
             interval_secs: stats.interval.unwrap_or(60) as u64,
         }
@@ -233,7 +269,10 @@ impl ConfigLoader {
     fn convert_client_config(&self, client: AdGuardClientConfig) -> ClientConfig {
         ClientConfig {
             name: client.name.unwrap_or_default(),
-            ids: client.ids.unwrap_or_default().into_iter()
+            ids: client
+                .ids
+                .unwrap_or_default()
+                .into_iter()
                 .map(|id| ClientIdentifier {
                     identifier_type: if id.contains(':') {
                         ClientIdentifierType::Mac
@@ -258,7 +297,10 @@ impl ConfigLoader {
         }
     }
 
-    fn convert_blocked_service(&self, service: AdGuardBlockedServiceConfig) -> BlockedServiceConfig {
+    fn convert_blocked_service(
+        &self,
+        service: AdGuardBlockedServiceConfig,
+    ) -> BlockedServiceConfig {
         BlockedServiceConfig {
             name: service.name.unwrap_or_default(),
             domains: service.domains.unwrap_or_default(),
@@ -278,7 +320,10 @@ impl ConfigLoader {
         }
     }
 
-    fn convert_parental_control_config(&self, parental: AdGuardParentalControlConfig) -> ParentalControlConfig {
+    fn convert_parental_control_config(
+        &self,
+        parental: AdGuardParentalControlConfig,
+    ) -> ParentalControlConfig {
         ParentalControlConfig {
             enabled: parental.enabled.unwrap_or(false),
             safe_search: parental.safe_search.unwrap_or(false),
@@ -295,7 +340,10 @@ impl ConfigLoader {
             start_ip: dhcp.start_ip.map(|s| s.parse().ok()).flatten(),
             end_ip: dhcp.end_ip.map(|s| s.parse().ok()).flatten(),
             lease_time_secs: dhcp.lease_time.unwrap_or(86400) as u32,
-            dns_servers: dhcp.dns_servers.unwrap_or_default().into_iter()
+            dns_servers: dhcp
+                .dns_servers
+                .unwrap_or_default()
+                .into_iter()
                 .filter_map(|s| s.parse().ok())
                 .collect(),
             gateway: dhcp.gateway.map(|s| s.parse().ok()).flatten(),

@@ -1,8 +1,8 @@
 //! Policy Types and Configuration
 
+use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use chrono::Datelike;
 
 /// Client policy evaluated at query time
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -187,22 +187,22 @@ impl ClientPolicy {
                 return true;
             }
         }
-        
+
         // Check blocked domains
         for blocked in &self.blocked_domains {
             if domain.ends_with(blocked) || domain == *blocked {
                 return false;
             }
         }
-        
+
         true
     }
-    
+
     /// Check if service is blocked
     pub fn is_service_blocked(&self, service: &str) -> bool {
         self.blocked_services.contains(&service.to_string())
     }
-    
+
     /// Get effective upstream servers
     pub fn effective_upstreams(&self, global_upstreams: &[String]) -> Vec<String> {
         if self.upstream_servers.is_empty() {
@@ -211,17 +211,17 @@ impl ClientPolicy {
             self.upstream_servers.clone()
         }
     }
-    
+
     /// Check schedule
     pub fn check_schedule(&self, now: chrono::DateTime<chrono::FixedOffset>) -> bool {
         if let Some(schedule) = &self.schedule {
             if !schedule.enabled {
                 return true;
             }
-            
+
             let weekday = now.weekday().num_days_from_sunday() as u8;
             let time = now.time();
-            
+
             for rule in &schedule.rules {
                 if rule.days.contains(&weekday) {
                     if let (Ok(start), Ok(end)) = (
@@ -240,7 +240,7 @@ impl ClientPolicy {
                 }
             }
         }
-        
+
         true
     }
 }
@@ -248,7 +248,7 @@ impl ClientPolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_client_policy_default() {
         let policy = ClientPolicy::default();
@@ -256,13 +256,13 @@ mod tests {
         assert!(policy.filtering);
         assert!(!policy.parental_control);
     }
-    
+
     #[test]
     fn test_domain_allowed() {
         let mut policy = ClientPolicy::default();
         policy.allowed_domains.push("example.com".to_string());
         policy.blocked_domains.push("bad.com".to_string());
-        
+
         assert!(policy.is_domain_allowed("example.com"));
         assert!(policy.is_domain_allowed("sub.example.com"));
         assert!(!policy.is_domain_allowed("bad.com"));

@@ -1,25 +1,27 @@
 //! Core DNS Engine Implementation
 
-use std::sync::Arc;
-use std::time::Instant;
-use std::net::{IpAddr, SocketAddr};
-use std::time::Duration;
 use anyhow::{Context, Result};
-use tracing::{debug, info, warn};
 use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
 use hickory_proto::rr::RecordType;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+use std::time::Instant;
+use tracing::{debug, info, warn};
 
-use crate::pipeline::Pipeline;
 use crate::context::QueryContext;
+use crate::pipeline::Pipeline;
 use crate::EngineStats;
 use config_engine::SanadConfig;
-use filter_index::{FilterEngine, FilterIndex};
 use dns_cache::DnsCache;
-use dns_resolver::{DnsResolver};
-use dns_resolver::resolver::{ResolverConfig, UpstreamConfig as ResolverUpstreamConfig, DnssecConfig, TrustAnchor};
+use dns_resolver::resolver::{
+    DnssecConfig, ResolverConfig, TrustAnchor, UpstreamConfig as ResolverUpstreamConfig,
+};
 use dns_resolver::selection::UpstreamSelectionStrategy;
-use query_logger::QueryLogger;
+use dns_resolver::DnsResolver;
+use filter_index::{FilterEngine, FilterIndex};
 use policy_engine::PolicyEngine;
+use query_logger::QueryLogger;
 
 /// DNS Engine - main processing component
 pub struct DnsEngine {
@@ -50,7 +52,7 @@ struct EngineStatsInner {
 impl DnsEngine {
     pub async fn new(config: SanadConfig) -> Result<Self> {
         let config = Arc::new(parking_lot::RwLock::new(config));
-        
+
         // Initialize filter engine with empty index
         let filter_index = FilterIndex::empty()?;
         {
@@ -60,24 +62,24 @@ impl DnsEngine {
             }
         }
         let filter_engine = Arc::new(FilterEngine::new(filter_index));
-        
+
         // Initialize cache
         let cache = Arc::new(DnsCache::new(
             config.read().dns.cache_size_mb as usize * 1024 * 1024 / 1000, // approximate entries
             16,
             dns_cache::TtlPolicy::default(),
         ));
-        
+
         // Initialize resolver
         let resolver_config = Self::build_resolver_config(&config, cache.clone());
         let resolver = Arc::new(DnsResolver::new(resolver_config).await?);
-        
+
         // Initialize query logger
         let query_logger = QueryLogger::new(config.read().query_log.clone()).await?;
-        
+
         // Initialize policy engine
         let policy_engine = Arc::new(PolicyEngine::new(&*config.read()));
-        
+
         // Initialize pipeline
         let pipeline = Pipeline::new(
             filter_engine.clone(),
@@ -86,9 +88,9 @@ impl DnsEngine {
             query_logger.clone(),
             policy_engine.clone(),
         );
-        
+
         let stats = Arc::new(EngineStatsInner::default());
-        
+
         Ok(Self {
             config,
             pipeline,
@@ -100,41 +102,54 @@ impl DnsEngine {
             stats,
         })
     }
-    
-    fn build_resolver_config(config: &Arc<parking_lot::RwLock<SanadConfig>>, cache: Arc<DnsCache>) -> ResolverConfig {
+
+    fn build_resolver_config(
+        config: &Arc<parking_lot::RwLock<SanadConfig>>,
+        cache: Arc<DnsCache>,
+    ) -> ResolverConfig {
         let cfg = config.read();
-        let upstreams: Vec<ResolverUpstreamConfig> = cfg.dns.upstream_servers.iter().map(|u| {
-            let protocol = match u.protocol {
-                config_engine::UpstreamProtocol::Udp => dns_protocol::DnsProtocol::Udp,
-                config_engine::UpstreamProtocol::Tcp => dns_protocol::DnsProtocol::Tcp,
-                config_engine::UpstreamProtocol::Tls => dns_protocol::DnsProtocol::DoT,
-                config_engine::UpstreamProtocol::Https => dns_protocol::DnsProtocol::DoH,
-                config_engine::UpstreamProtocol::Quic => dns_protocol::DnsProtocol::DoQ,
-                config_engine::UpstreamProtocol::Dnscrypt => dns_protocol::DnsProtocol::Udp,
-            };
-            let address: SocketAddr = u.address.parse()
-                .unwrap_or_else(|_| SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::new(0, 0, 0, 0)), 53));
-            ResolverUpstreamConfig {
-                name: u.address.clone(),
-                protocol,
-                address,
-                hostname: None,
-                tls_config: None,
-                http_config: None,
-                bootstrap: u.bootstrap.iter().map(|ip| SocketAddr::new(*ip, 53)).collect(),
-                timeout: Duration::from_secs(5),
-                weight: u.weight,
-                tags: Vec::new(),
-            }
-        }).collect();
-        
+        let upstreams: Vec<ResolverUpstreamConfig> = cfg
+            .dns
+            .upstream_servers
+            .iter()
+            .map(|u| {
+                let protocol = match u.protocol {
+                    config_engine::UpstreamProtocol::Udp => dns_protocol::DnsProtocol::Udp,
+                    config_engine::UpstreamProtocol::Tcp => dns_protocol::DnsProtocol::Tcp,
+                    config_engine::UpstreamProtocol::Tls => dns_protocol::DnsProtocol::DoT,
+                    config_engine::UpstreamProtocol::Https => dns_protocol::DnsProtocol::DoH,
+                    config_engine::UpstreamProtocol::Quic => dns_protocol::DnsProtocol::DoQ,
+                    config_engine::UpstreamProtocol::Dnscrypt => dns_protocol::DnsProtocol::Udp,
+                };
+                let address: SocketAddr = u.address.parse().unwrap_or_else(|_| {
+                    SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::new(0, 0, 0, 0)), 53)
+                });
+                ResolverUpstreamConfig {
+                    name: u.address.clone(),
+                    protocol,
+                    address,
+                    hostname: None,
+                    tls_config: None,
+                    http_config: None,
+                    bootstrap: u
+                        .bootstrap
+                        .iter()
+                        .map(|ip| SocketAddr::new(*ip, 53))
+                        .collect(),
+                    timeout: Duration::from_secs(5),
+                    weight: u.weight,
+                    tags: Vec::new(),
+                }
+            })
+            .collect();
+
         let strategy = match cfg.dns.upstream_selection {
             config_engine::UpstreamSelection::Parallel => UpstreamSelectionStrategy::Parallel,
             config_engine::UpstreamSelection::Fastest => UpstreamSelectionStrategy::Fastest,
             config_engine::UpstreamSelection::Random => UpstreamSelectionStrategy::Random,
             config_engine::UpstreamSelection::Ordered => UpstreamSelectionStrategy::Sequential,
         };
-        
+
         ResolverConfig {
             upstreams,
             strategy,
@@ -153,97 +168,161 @@ impl DnsEngine {
             },
         }
     }
-    
+
     /// Process a DNS query through the full pipeline
     pub async fn process(&self, request: Message, context: QueryContext) -> Result<Message> {
         let start = Instant::now();
-        self.stats.total_queries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        
+        self.stats
+            .total_queries
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
         // Extract logging data before context is moved
         let log_protocol = context.protocol;
         let log_client_id = context.client_ids.first().map(|id| id.value.clone());
         let log_tags = context.client_tags.clone();
-        
+
         // Get client policy
-        let client_ids: Vec<String> = context.client_ids.iter().map(|id| id.value.clone()).collect();
-        let policy = self.policy_engine.get_policy(&client_ids, &context.client_tags);
+        let client_ids: Vec<String> = context
+            .client_ids
+            .iter()
+            .map(|id| id.value.clone())
+            .collect();
+        let policy = self
+            .policy_engine
+            .get_policy(&client_ids, &context.client_tags);
 
         // Capture request query info before request is moved into the pipeline
-        let request_domain = request.queries.iter().next().map(|q| q.name.to_string()).unwrap_or_default();
-        let request_qtype = request.queries.iter().next().map(|q| q.query_type).unwrap_or(RecordType::A);
-        let request_client_ip = request.queries.iter().next()
+        let request_domain = request
+            .queries
+            .iter()
+            .next()
+            .map(|q| q.name.to_string())
+            .unwrap_or_default();
+        let request_qtype = request
+            .queries
+            .iter()
+            .next()
+            .map(|q| q.query_type)
+            .unwrap_or(RecordType::A);
+        let request_client_ip = request
+            .queries
+            .iter()
+            .next()
             .and_then(|q| q.name.to_string().parse::<IpAddr>().ok())
             .map(|ip| ip.to_string())
             .unwrap_or_else(|| "0.0.0.0".to_string());
         let request_id = request.metadata.id;
         let request_recursion_desired = request.metadata.recursion_desired;
-        let request_queries: Vec<hickory_proto::op::Query> = request.queries.iter().cloned().collect();
+        let request_queries: Vec<hickory_proto::op::Query> =
+            request.queries.iter().cloned().collect();
 
         // Run pipeline
         let result = self.pipeline.run(request, context, policy).await?;
-        
+
         // Update stats based on result
         match &result {
             crate::QueryResult::Cached(_) => {
-                self.stats.cache_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.stats
+                    .cache_hits
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
             crate::QueryResult::Resolved(_) => {
-                self.stats.cache_misses.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                self.stats.upstream_queries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.stats
+                    .cache_misses
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.stats
+                    .upstream_queries
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
             crate::QueryResult::Blocked(_) => {
-                self.stats.blocked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.stats
+                    .blocked
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
             crate::QueryResult::Rewritten(_) => {
-                self.stats.allowed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.stats
+                    .allowed
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
             crate::QueryResult::Error(_) => {
-                self.stats.upstream_failures.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.stats
+                    .upstream_failures
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
         }
-        
+
         let latency = start.elapsed().as_millis() as u64;
-        self.stats.total_latency_ms.fetch_add(latency, std::sync::atomic::Ordering::Relaxed);
-        
+        self.stats
+            .total_latency_ms
+            .fetch_add(latency, std::sync::atomic::Ordering::Relaxed);
+
         // Build log entry from result
         let (domain, qtype, blocked, from_cache, rcode) = match &result {
             crate::QueryResult::Cached(msg) => (
-                msg.queries.iter().next().map(|q| q.name.to_string()).unwrap_or_default(),
-                msg.queries.iter().next().map(|q| q.query_type).unwrap_or(RecordType::A),
+                msg.queries
+                    .iter()
+                    .next()
+                    .map(|q| q.name.to_string())
+                    .unwrap_or_default(),
+                msg.queries
+                    .iter()
+                    .next()
+                    .map(|q| q.query_type)
+                    .unwrap_or(RecordType::A),
                 false,
                 true,
                 u16::from(msg.metadata.response_code),
             ),
             crate::QueryResult::Resolved(msg) => (
-                msg.queries.iter().next().map(|q| q.name.to_string()).unwrap_or_default(),
-                msg.queries.iter().next().map(|q| q.query_type).unwrap_or(RecordType::A),
+                msg.queries
+                    .iter()
+                    .next()
+                    .map(|q| q.name.to_string())
+                    .unwrap_or_default(),
+                msg.queries
+                    .iter()
+                    .next()
+                    .map(|q| q.query_type)
+                    .unwrap_or(RecordType::A),
                 false,
                 false,
                 u16::from(msg.metadata.response_code),
             ),
             crate::QueryResult::Blocked(msg) => (
-                msg.queries.iter().next().map(|q| q.name.to_string()).unwrap_or_default(),
-                msg.queries.iter().next().map(|q| q.query_type).unwrap_or(RecordType::A),
+                msg.queries
+                    .iter()
+                    .next()
+                    .map(|q| q.name.to_string())
+                    .unwrap_or_default(),
+                msg.queries
+                    .iter()
+                    .next()
+                    .map(|q| q.query_type)
+                    .unwrap_or(RecordType::A),
                 true,
                 false,
                 u16::from(msg.metadata.response_code),
             ),
             crate::QueryResult::Rewritten(msg) => (
-                msg.queries.iter().next().map(|q| q.name.to_string()).unwrap_or_default(),
-                msg.queries.iter().next().map(|q| q.query_type).unwrap_or(RecordType::A),
+                msg.queries
+                    .iter()
+                    .next()
+                    .map(|q| q.name.to_string())
+                    .unwrap_or_default(),
+                msg.queries
+                    .iter()
+                    .next()
+                    .map(|q| q.query_type)
+                    .unwrap_or(RecordType::A),
                 false,
                 false,
                 u16::from(msg.metadata.response_code),
             ),
-            crate::QueryResult::Error(rc) => (
-                request_domain,
-                request_qtype,
-                true,
-                false,
-                u16::from(*rc),
-            ),
+            crate::QueryResult::Error(rc) => {
+                (request_domain, request_qtype, true, false, u16::from(*rc))
+            }
         };
-        
+
         let log_entry = query_logger::QueryLogEntry::new(
             request_client_ip,
             domain,
@@ -256,57 +335,101 @@ impl DnsEngine {
             log_client_id,
             log_tags,
         );
-        
+
         // Log query
         if let Err(e) = self.query_logger.log(&log_entry).await {
             warn!("Failed to log query: {}", e);
         }
-        
+
         // Convert result to response message
         let response = match result {
             crate::QueryResult::Cached(msg) => msg,
             crate::QueryResult::Resolved(msg) => msg,
             crate::QueryResult::Blocked(msg) => msg,
             crate::QueryResult::Rewritten(msg) => msg,
-            crate::QueryResult::Error(rcode) => Self::build_error_response(request_id, &request_queries, request_recursion_desired, rcode),
+            crate::QueryResult::Error(rcode) => Self::build_error_response(
+                request_id,
+                &request_queries,
+                request_recursion_desired,
+                rcode,
+            ),
         };
-        
+
         Ok(response)
     }
-    
-    fn build_error_response(id: u16, queries: &[hickory_proto::op::Query], recursion_desired: bool, rcode: ResponseCode) -> Message {
+
+    fn build_error_response(
+        id: u16,
+        queries: &[hickory_proto::op::Query],
+        recursion_desired: bool,
+        rcode: ResponseCode,
+    ) -> Message {
         let mut response = Message::new(id, MessageType::Response, OpCode::Query);
         response.metadata.id = id;
         response.metadata.message_type = MessageType::Response;
         response.metadata.response_code = rcode;
         response.metadata.recursion_desired = recursion_desired;
         response.metadata.recursion_available = true;
-        
+
         for question in queries.iter() {
             response.add_query(question.clone());
         }
-        
+
         response
     }
-    
+
     pub fn stats(&self) -> EngineStats {
-        let total = self.stats.total_queries.load(std::sync::atomic::Ordering::Relaxed);
-        let latency = self.stats.total_latency_ms.load(std::sync::atomic::Ordering::Relaxed);
-        
+        let total = self
+            .stats
+            .total_queries
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let latency = self
+            .stats
+            .total_latency_ms
+            .load(std::sync::atomic::Ordering::Relaxed);
+
         EngineStats {
             total_queries: total,
-            blocked: self.stats.blocked.load(std::sync::atomic::Ordering::Relaxed),
-            allowed: self.stats.allowed.load(std::sync::atomic::Ordering::Relaxed),
-            cache_hits: self.stats.cache_hits.load(std::sync::atomic::Ordering::Relaxed),
-            cache_misses: self.stats.cache_misses.load(std::sync::atomic::Ordering::Relaxed),
-            upstream_queries: self.stats.upstream_queries.load(std::sync::atomic::Ordering::Relaxed),
-            upstream_failures: self.stats.upstream_failures.load(std::sync::atomic::Ordering::Relaxed),
-            dnssec_validations: self.stats.dnssec_validations.load(std::sync::atomic::Ordering::Relaxed),
-            dnssec_failures: self.stats.dnssec_failures.load(std::sync::atomic::Ordering::Relaxed),
-            avg_latency_ms: if total > 0 { latency as f64 / total as f64 } else { 0.0 },
+            blocked: self
+                .stats
+                .blocked
+                .load(std::sync::atomic::Ordering::Relaxed),
+            allowed: self
+                .stats
+                .allowed
+                .load(std::sync::atomic::Ordering::Relaxed),
+            cache_hits: self
+                .stats
+                .cache_hits
+                .load(std::sync::atomic::Ordering::Relaxed),
+            cache_misses: self
+                .stats
+                .cache_misses
+                .load(std::sync::atomic::Ordering::Relaxed),
+            upstream_queries: self
+                .stats
+                .upstream_queries
+                .load(std::sync::atomic::Ordering::Relaxed),
+            upstream_failures: self
+                .stats
+                .upstream_failures
+                .load(std::sync::atomic::Ordering::Relaxed),
+            dnssec_validations: self
+                .stats
+                .dnssec_validations
+                .load(std::sync::atomic::Ordering::Relaxed),
+            dnssec_failures: self
+                .stats
+                .dnssec_failures
+                .load(std::sync::atomic::Ordering::Relaxed),
+            avg_latency_ms: if total > 0 {
+                latency as f64 / total as f64
+            } else {
+                0.0
+            },
         }
     }
-    
+
     pub async fn reload_config(&self, config: SanadConfig) -> Result<()> {
         // Update config
         *self.config.write() = config.clone();
@@ -345,12 +468,13 @@ impl DnsEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_build_error_response() {
         let request = Message::new(1234, MessageType::Query, OpCode::Query);
 
-        let response = DnsEngine::build_error_response(1234, &request.queries, true, ResponseCode::ServFail);
+        let response =
+            DnsEngine::build_error_response(1234, &request.queries, true, ResponseCode::ServFail);
 
         assert_eq!(response.metadata.id, 1234);
         assert_eq!(response.metadata.response_code, ResponseCode::ServFail);

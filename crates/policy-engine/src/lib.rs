@@ -7,17 +7,17 @@
 //! - Blocked services
 //! - Custom upstream servers
 
-pub mod policy;
 pub mod evaluator;
+pub mod policy;
 
-use std::sync::Arc;
+use config_engine::SanadConfig;
 use dashmap::DashMap;
 use parking_lot::RwLock;
-use config_engine::SanadConfig;
+use std::sync::Arc;
 
-use crate::policy::{ClientPolicyConfig, BlockedServiceConfig};
-pub use crate::policy::ClientPolicy;
 use crate::evaluator::PolicyEvaluator;
+pub use crate::policy::ClientPolicy;
+use crate::policy::{BlockedServiceConfig, ClientPolicyConfig};
 
 /// Policy Engine
 pub struct PolicyEngine {
@@ -30,26 +30,28 @@ impl PolicyEngine {
     pub fn new(config: &SanadConfig) -> Self {
         let global_policy = Self::build_global_policy(config);
         let client_policies = DashMap::new();
-        
+
         for client in &config.clients {
             let policy = Self::build_client_policy(&client.policy, &global_policy);
             client_policies.insert(client.name.clone(), policy);
         }
-        
+
         Self {
             global_policy: RwLock::new(global_policy),
             client_policies,
             evaluator: PolicyEvaluator::new(),
         }
     }
-    
+
     fn build_global_policy(config: &SanadConfig) -> ClientPolicy {
         ClientPolicy {
             use_global: true,
             filtering: config.filtering.enabled,
             parental_control: config.filtering.parental_control.enabled,
             safe_search: config.filtering.safe_search.enabled,
-            blocked_services: config.blocked_services.iter()
+            blocked_services: config
+                .blocked_services
+                .iter()
                 .filter(|s| s.enabled)
                 .map(|s| s.name.clone())
                 .collect(),
@@ -63,8 +65,11 @@ impl PolicyEngine {
             enable_cache: true,
         }
     }
-    
-    fn build_client_policy(config: &config_engine::ClientPolicyConfig, global: &ClientPolicy) -> ClientPolicy {
+
+    fn build_client_policy(
+        config: &config_engine::ClientPolicyConfig,
+        global: &ClientPolicy,
+    ) -> ClientPolicy {
         if config.use_global {
             ClientPolicy {
                 use_global: true,
@@ -72,7 +77,9 @@ impl PolicyEngine {
                 parental_control: config.parental_control || global.parental_control,
                 safe_search: config.safe_search || global.safe_search,
                 enable_cache: global.enable_cache,
-                blocked_services: config.blocked_services.iter()
+                blocked_services: config
+                    .blocked_services
+                    .iter()
                     .chain(global.blocked_services.iter())
                     .cloned()
                     .collect(),
@@ -102,7 +109,7 @@ impl PolicyEngine {
             }
         }
     }
-    
+
     /// Get policy for a client
     pub fn get_policy(&self, client_ids: &[String], client_tags: &[String]) -> ClientPolicy {
         // Try to match client by identifiers
@@ -111,48 +118,49 @@ impl PolicyEngine {
                 return policy.clone();
             }
         }
-        
+
         // Try to match by tag
         for tag in client_tags {
             if let Some(policy) = self.client_policies.get(tag) {
                 return policy.clone();
             }
         }
-        
+
         // Return global policy
         self.global_policy.read().clone()
     }
-    
+
     /// Get policy by client name
     pub fn get_policy_by_name(&self, name: &str) -> Option<ClientPolicy> {
         self.client_policies.get(name).map(|p| p.clone())
     }
-    
+
     /// Set policy for a client
     pub fn set_policy(&self, name: String, policy: ClientPolicy) {
         self.client_policies.insert(name, policy);
     }
-    
+
     /// Remove client policy
     pub fn remove_policy(&self, name: &str) {
         self.client_policies.remove(name);
     }
-    
+
     /// Reload configuration
     pub fn reload(&self, config: SanadConfig) {
         let global = Self::build_global_policy(&config);
         *self.global_policy.write() = global.clone();
-        
+
         self.client_policies.clear();
         for client in &config.clients {
             let policy = Self::build_client_policy(&client.policy, &global);
             self.client_policies.insert(client.name.clone(), policy);
         }
     }
-    
+
     /// List all client policies
     pub fn list_policies(&self) -> Vec<(String, ClientPolicy)> {
-        self.client_policies.iter()
+        self.client_policies
+            .iter()
             .map(|entry| (entry.key().clone(), entry.value().clone()))
             .collect()
     }
@@ -162,12 +170,12 @@ impl PolicyEngine {
 mod tests {
     use super::*;
     use config_engine::SanadConfig;
-    
+
     #[test]
     fn test_policy_engine_creation() {
         let config = SanadConfig::default();
         let engine = PolicyEngine::new(&config);
-        
+
         // Global policy should exist
         let global = engine.global_policy.read();
         assert!(global.filtering);

@@ -1,16 +1,18 @@
 //! Core Resolver Implementation
 
+use anyhow::{Context, Result};
+use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
+use hickory_proto::rr::{DNSClass, Record, RecordType};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use anyhow::{Context, Result};
 use tokio::sync::Semaphore;
 use tracing::{debug, warn};
-use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
-use hickory_proto::rr::{Record, RecordType, DNSClass};
 
 use crate::selection::UpstreamSelectionStrategy;
 use dns_cache::DnsCache;
-use dns_protocol::upstream::{UpstreamClient as ProtoUpstreamClient, UpstreamConfig as ProtoUpstreamConfig, UpstreamPool};
+use dns_protocol::upstream::{
+    UpstreamClient as ProtoUpstreamClient, UpstreamConfig as ProtoUpstreamConfig, UpstreamPool,
+};
 
 /// Resolver configuration
 #[derive(Clone)]
@@ -37,7 +39,7 @@ pub struct UpstreamConfig {
     pub http_config: Option<dns_protocol::upstream::HttpConfig>,
     pub bootstrap: Vec<std::net::SocketAddr>,
     pub timeout: Duration,
-    pub weight: u32, // For weighted selection
+    pub weight: u32,       // For weighted selection
     pub tags: Vec<String>, // For policy-based selection
 }
 
@@ -111,8 +113,12 @@ impl Resolver {
                 validate_hostname: true,
             };
 
-            let client = ProtoUpstreamClient::new(proto_config).await
-                .context(format!("Failed to create upstream client for {}", upstream.name))?;
+            let client = ProtoUpstreamClient::new(proto_config)
+                .await
+                .context(format!(
+                    "Failed to create upstream client for {}",
+                    upstream.name
+                ))?;
 
             clients.push(client);
         }
@@ -133,21 +139,36 @@ impl Resolver {
         let _permit = self.semaphore.acquire().await?;
         let start = Instant::now();
 
-        self.stats.total_queries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.stats
+            .total_queries
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 
         // Check cache first
         let cache_key = dns_cache::DnsCacheKey::simple(
-            &request.queries.first().map(|q| q.name.to_string()).unwrap_or_default(),
-            request.queries.first().map(|q| q.query_type).unwrap_or(RecordType::A),
+            &request
+                .queries
+                .first()
+                .map(|q| q.name.to_string())
+                .unwrap_or_default(),
+            request
+                .queries
+                .first()
+                .map(|q| q.query_type)
+                .unwrap_or(RecordType::A),
         );
 
         if let Some(cached) = self.cache.get(&cache_key) {
-            self.stats.cache_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.stats
+                .cache_hits
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let latency = start.elapsed().as_millis() as u64;
-            self.stats.total_latency_ms.fetch_add(latency, std::sync::atomic::Ordering::Relaxed);
+            self.stats
+                .total_latency_ms
+                .fetch_add(latency, std::sync::atomic::Ordering::Relaxed);
 
             // Reconstruct response from cache
-            let mut response = Message::new(request.metadata.id, MessageType::Response, OpCode::Query);
+            let mut response =
+                Message::new(request.metadata.id, MessageType::Response, OpCode::Query);
             response.metadata.id = request.metadata.id;
             response.metadata.message_type = MessageType::Response;
             response.metadata.recursion_desired = request.metadata.recursion_desired;
@@ -164,20 +185,21 @@ impl Resolver {
             return Ok(response);
         }
 
-        self.stats.cache_misses.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.stats
+            .cache_misses
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 
         // Query upstream
         let response = self.upstream_pool.query(request).await?;
 
         // Cache successful responses
-        if response.metadata.response_code == ResponseCode::NoError && !response.answers.is_empty() {
+        if response.metadata.response_code == ResponseCode::NoError && !response.answers.is_empty()
+        {
             let records: Vec<Record> = response.answers.iter().cloned().collect();
             let ttl = records.iter().map(|r| r.ttl).min().unwrap_or(3600);
 
             let entry = dns_cache::DnsCacheEntry::new(
-                records,
-                ttl,
-                false, // dnssec_validated - would be set after validation
+                records, ttl, false, // dnssec_validated - would be set after validation
                 false, // is_negative
                 None,
             );
@@ -186,18 +208,38 @@ impl Resolver {
         }
 
         let latency = start.elapsed().as_millis() as u64;
-        self.stats.total_latency_ms.fetch_add(latency, std::sync::atomic::Ordering::Relaxed);
+        self.stats
+            .total_latency_ms
+            .fetch_add(latency, std::sync::atomic::Ordering::Relaxed);
 
         Ok(response)
     }
 
     pub fn stats(&self) -> super::ResolverStats {
-        let total = self.stats.total_queries.load(std::sync::atomic::Ordering::Relaxed);
-        let hits = self.stats.cache_hits.load(std::sync::atomic::Ordering::Relaxed);
-        let misses = self.stats.cache_misses.load(std::sync::atomic::Ordering::Relaxed);
-        let failures = self.stats.upstream_failures.load(std::sync::atomic::Ordering::Relaxed);
-        let dnssec_failures = self.stats.dnssec_failures.load(std::sync::atomic::Ordering::Relaxed);
-        let total_latency = self.stats.total_latency_ms.load(std::sync::atomic::Ordering::Relaxed);
+        let total = self
+            .stats
+            .total_queries
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let hits = self
+            .stats
+            .cache_hits
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let misses = self
+            .stats
+            .cache_misses
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let failures = self
+            .stats
+            .upstream_failures
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let dnssec_failures = self
+            .stats
+            .dnssec_failures
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let total_latency = self
+            .stats
+            .total_latency_ms
+            .load(std::sync::atomic::Ordering::Relaxed);
 
         super::ResolverStats {
             total_queries: total,
@@ -205,7 +247,11 @@ impl Resolver {
             cache_misses: misses,
             upstream_failures: failures,
             dnssec_failures,
-            avg_latency_ms: if total > 0 { total_latency as f64 / total as f64 } else { 0.0 },
+            avg_latency_ms: if total > 0 {
+                total_latency as f64 / total as f64
+            } else {
+                0.0
+            },
         }
     }
 }

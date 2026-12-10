@@ -3,8 +3,8 @@
 use std::net::IpAddr;
 
 use hickory_proto::op::{Edns, Message, Query};
-use hickory_proto::rr::{DNSClass, Name, RecordType};
 use hickory_proto::rr::rdata::opt::{ClientSubnet, EdnsCode, EdnsOption};
+use hickory_proto::rr::{DNSClass, Name, RecordType};
 
 /// EDNS Client Subnet option
 #[derive(Debug, Clone)]
@@ -23,7 +23,7 @@ impl EcsOption {
             scope_prefix_length: 0,
         }
     }
-    
+
     /// Convert to Hickory's typed EDNS client-subnet option.
     pub fn to_edns_option(&self) -> EdnsOption {
         EdnsOption::Subnet(ClientSubnet::new(
@@ -64,7 +64,10 @@ pub fn set_ecs(message: &mut Message, ecs: EcsOption) {
 
 /// Extract query name and type from message
 pub fn extract_query(message: &Message) -> Option<(Name, RecordType)> {
-    message.queries.first().map(|q| (q.name().clone(), q.query_type()))
+    message
+        .queries
+        .first()
+        .map(|q| (q.name().clone(), q.query_type()))
 }
 
 /// Create a DNS query message
@@ -86,14 +89,14 @@ pub fn create_query(
     let mut query = Query::query(name, record_type);
     query.set_query_class(record_class);
     msg.add_query(query);
-    
+
     if do_bit {
         let mut edns = Edns::new();
         edns.set_max_payload(1232);
         edns.set_dnssec_ok(true);
         msg.set_edns(edns);
     }
-    
+
     msg
 }
 
@@ -151,11 +154,11 @@ pub fn truncate_message(message: &mut Message, max_size: usize) -> bool {
     if data.len() <= max_size {
         return false;
     }
-    
+
     // Truncate by removing records from additional, then authority, then answer
     while data.len() > max_size {
         let mut truncated = false;
-        
+
         if !message.additionals.is_empty() {
             message.additionals.pop();
             truncated = true;
@@ -168,22 +171,22 @@ pub fn truncate_message(message: &mut Message, max_size: usize) -> bool {
         } else {
             break;
         }
-        
+
         data = serialize_message(message).unwrap_or_default();
         if truncated {
             message.metadata.truncation = true;
         }
     }
-    
+
     true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hickory_proto::rr::{Name, RecordType, DNSClass};
+    use hickory_proto::rr::{DNSClass, Name, RecordType};
     use std::net::IpAddr;
-    
+
     #[test]
     fn test_create_query() {
         let msg = create_query(
@@ -194,23 +197,23 @@ mod tests {
             true,
             true,
         );
-        
+
         assert_eq!(msg.metadata.id, 1234);
         assert!(msg.metadata.recursion_desired);
         assert!(!msg.metadata.checking_disabled);
         assert!(msg.edns.as_ref().is_some_and(|edns| edns.flags().dnssec_ok));
         assert_eq!(msg.queries.len(), 1);
     }
-    
+
     #[test]
     fn test_ecs_option() {
         let ecs = EcsOption::new("192.0.2.1".parse().unwrap(), 24);
         assert_eq!(ecs.source_prefix_length, 24);
-        
+
         let option = ecs.to_edns_option();
         assert!(matches!(option, EdnsOption::Subnet(_)));
     }
-    
+
     #[test]
     fn test_extract_query() {
         let mut msg = create_query(
@@ -221,14 +224,14 @@ mod tests {
             true,
             false,
         );
-        
+
         let extracted = extract_query(&msg);
         assert!(extracted.is_some());
         let (name, rtype) = extracted.unwrap();
         assert_eq!(name.to_string(), "example.com.");
         assert_eq!(rtype, RecordType::AAAA);
     }
-    
+
     #[test]
     fn test_parse_serialize() {
         let msg = create_query(
@@ -239,14 +242,14 @@ mod tests {
             true,
             true,
         );
-        
+
         let data = serialize_message(&msg).unwrap();
         let parsed = parse_message(&data).unwrap();
-        
+
         assert_eq!(parsed.metadata.id, 1234);
         assert_eq!(parsed.queries.len(), 1);
     }
-    
+
     #[test]
     fn test_is_valid_query() {
         let mut msg = create_query(
@@ -257,9 +260,9 @@ mod tests {
             true,
             false,
         );
-        
+
         assert!(is_valid_query(&msg));
-        
+
         msg.metadata.message_type = hickory_proto::op::MessageType::Response;
         assert!(!is_valid_query(&msg));
     }

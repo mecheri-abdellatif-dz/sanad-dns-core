@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sysinfo::{System, Pid, Disks, Networks};
+use sysinfo::{Disks, Networks, Pid, System};
 use uuid::Uuid;
 
-use super::types::{ComponentId, ComponentHealth, SourceLocation, EvidenceType, Evidence};
+use super::types::{ComponentHealth, ComponentId, Evidence, EvidenceType, SourceLocation};
 
 /// Runtime snapshot of the system
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -32,13 +32,13 @@ impl RuntimeSnapshot {
         let start = Instant::now();
         let mut sys = System::new_all();
         sys.refresh_all();
-        
+
         let cpu = CpuSnapshot::capture(&mut sys);
         let memory = MemorySnapshot::capture(&sys);
         let disks = DiskSnapshot::capture_all();
         let network = NetworkSnapshot::capture(&sys);
         let process = ProcessSnapshot::capture(&sys).await;
-        
+
         Ok(Self {
             id: Uuid::new_v4(),
             timestamp: Utc::now(),
@@ -52,12 +52,12 @@ impl RuntimeSnapshot {
             components: Vec::new(),
         })
     }
-    
+
     pub fn with_dns_engine(mut self, snapshot: DnsEngineSnapshot) -> Self {
         self.dns_engine = Some(snapshot);
         self
     }
-    
+
     pub fn with_components(mut self, components: Vec<ComponentHealth>) -> Self {
         self.components = components;
         self
@@ -77,10 +77,10 @@ pub struct CpuSnapshot {
 impl CpuSnapshot {
     fn capture(sys: &mut System) -> Self {
         sys.refresh_cpu();
-        
+
         let global_usage = sys.global_cpu_info().cpu_usage();
         let per_core: Vec<f32> = sys.cpus().iter().map(|c| c.cpu_usage()).collect();
-        
+
         Self {
             global_usage,
             per_core,
@@ -114,7 +114,11 @@ impl LoadAverage {
                 }
             }
         }
-        Self { one_min: 0.0, five_min: 0.0, fifteen_min: 0.0 }
+        Self {
+            one_min: 0.0,
+            five_min: 0.0,
+            fifteen_min: 0.0,
+        }
     }
 }
 
@@ -158,14 +162,17 @@ pub struct DiskSnapshot {
 impl DiskSnapshot {
     fn capture_all() -> Vec<Self> {
         let disks = Disks::new_with_refreshed_list();
-        disks.iter().map(|d| Self {
-            name: d.name().to_string_lossy().to_string(),
-            mount_point: d.mount_point().to_string_lossy().to_string(),
-            total_space: d.total_space(),
-            available_space: d.available_space(),
-            read_bytes: 0,
-            write_bytes: 0,
-        }).collect()
+        disks
+            .iter()
+            .map(|d| Self {
+                name: d.name().to_string_lossy().to_string(),
+                mount_point: d.mount_point().to_string_lossy().to_string(),
+                total_space: d.total_space(),
+                available_space: d.available_space(),
+                read_bytes: 0,
+                write_bytes: 0,
+            })
+            .collect()
     }
 }
 
@@ -180,14 +187,17 @@ impl NetworkSnapshot {
         let mut interfaces = HashMap::new();
         let networks = Networks::new_with_refreshed_list();
         for (name, data) in &networks {
-            interfaces.insert(name.clone(), NetworkInterface {
-                received: data.received(),
-                transmitted: data.transmitted(),
-                packets_received: data.packets_received(),
-                packets_transmitted: data.packets_transmitted(),
-                errors_received: data.errors_on_received(),
-                errors_transmitted: data.errors_on_transmitted(),
-            });
+            interfaces.insert(
+                name.clone(),
+                NetworkInterface {
+                    received: data.received(),
+                    transmitted: data.transmitted(),
+                    packets_received: data.packets_received(),
+                    packets_transmitted: data.packets_transmitted(),
+                    errors_received: data.errors_on_received(),
+                    errors_transmitted: data.errors_on_transmitted(),
+                },
+            );
         }
         Self { interfaces }
     }
@@ -220,7 +230,7 @@ pub struct ProcessSnapshot {
 impl ProcessSnapshot {
     async fn capture(sys: &System) -> Self {
         let pid = Pid::from_u32(std::process::id());
-        
+
         if let Some(process) = sys.process(pid) {
             Self {
                 pid: pid.as_u32(),

@@ -6,11 +6,14 @@ use anyhow::Result;
 use chrono::{DateTime, Utc};
 use schemars::{JsonSchema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use uuid::Uuid;
 
-use super::types::{FindingId, Severity, Confidence, Category, ComponentId, SourceLocation, Evidence, Recommendation, TruncationInfo};
 use super::finding::ReproductionStatus;
+use super::types::{
+    Category, ComponentId, Confidence, Evidence, FindingId, Recommendation, Severity,
+    SourceLocation, TruncationInfo,
+};
 
 /// Report schema version
 pub const SCHEMA_VERSION: u32 = 1;
@@ -30,7 +33,7 @@ pub struct ReportMetadataSchema {
     pub schema_version: u32,
     pub application_version: String,
     pub build_id: String,
-    pub run_id: String, // Uuid as string for schema
+    pub run_id: String,    // Uuid as string for schema
     pub timestamp: String, // DateTime as string for schema
     pub duration_ms: u64,
     pub truncation: TruncationInfo,
@@ -38,7 +41,7 @@ pub struct ReportMetadataSchema {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct FindingSchema {
-    pub id: String, // FindingId as string
+    pub id: String,        // FindingId as string
     pub report_id: String, // Uuid as string
     pub severity: Severity,
     pub confidence: Confidence,
@@ -137,30 +140,30 @@ pub enum RiskLevelSchema {
 pub fn validate_report(report: &Value) -> Result<ValidationResult> {
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
-    
+
     // Check required fields
     check_required_field(report, "metadata", &mut errors);
     check_required_field(report, "summary", &mut errors);
     check_required_field(report, "findings", &mut errors);
     check_required_field(report, "evidence", &mut errors);
     check_required_field(report, "recommendations", &mut errors);
-    
+
     if let Some(metadata) = report.get("metadata") {
         validate_metadata(metadata, &mut errors, &mut warnings);
     }
-    
+
     if let Some(findings) = report.get("findings").and_then(|v| v.as_array()) {
         validate_findings(findings, &mut errors, &mut warnings);
     }
-    
+
     if let Some(evidence) = report.get("evidence").and_then(|v| v.as_array()) {
         validate_evidence(evidence, &mut errors, &mut warnings);
     }
-    
+
     if let Some(recs) = report.get("recommendations").and_then(|v| v.as_array()) {
         validate_recommendations(recs, &mut errors, &mut warnings);
     }
-    
+
     Ok(ValidationResult {
         valid: errors.is_empty(),
         errors,
@@ -182,10 +185,13 @@ fn validate_metadata(metadata: &Value, errors: &mut Vec<String>, warnings: &mut 
     check_required_field(metadata, "timestamp", errors);
     check_required_field(metadata, "duration_ms", errors);
     check_required_field(metadata, "truncation", errors);
-    
+
     if let Some(version) = metadata.get("schema_version").and_then(|v| v.as_u64()) {
         if version != SCHEMA_VERSION as u64 {
-            warnings.push(format!("Schema version mismatch: expected {}, got {}", SCHEMA_VERSION, version));
+            warnings.push(format!(
+                "Schema version mismatch: expected {}, got {}",
+                SCHEMA_VERSION, version
+            ));
         }
     }
 }
@@ -194,21 +200,30 @@ fn validate_findings(findings: &[Value], errors: &mut Vec<String>, warnings: &mu
     const MAX_FINDINGS: usize = 20;
     const MAX_EVIDENCE_PER_FINDING: usize = 3;
     const MAX_RECOMMENDATIONS_PER_FINDING: usize = 5;
-    
+
     if findings.len() > MAX_FINDINGS {
-        errors.push(format!("Too many findings: {} > {}", findings.len(), MAX_FINDINGS));
+        errors.push(format!(
+            "Too many findings: {} > {}",
+            findings.len(),
+            MAX_FINDINGS
+        ));
     }
-    
+
     for (i, finding) in findings.iter().enumerate() {
         validate_finding(finding, i, errors, warnings);
     }
 }
 
-fn validate_finding(finding: &Value, index: usize, errors: &mut Vec<String>, warnings: &mut Vec<String>) {
+fn validate_finding(
+    finding: &Value,
+    index: usize,
+    errors: &mut Vec<String>,
+    warnings: &mut Vec<String>,
+) {
     let prefix = format!("finding[{}]", index);
     const MAX_EVIDENCE_PER_FINDING: usize = 3;
     const MAX_RECOMMENDATIONS_PER_FINDING: usize = 5;
-    
+
     check_required_field(finding, "id", errors);
     check_required_field(finding, "report_id", errors);
     check_required_field(finding, "severity", errors);
@@ -218,41 +233,62 @@ fn validate_finding(finding: &Value, index: usize, errors: &mut Vec<String>, war
     check_required_field(finding, "title", errors);
     check_required_field(finding, "observation", errors);
     check_required_field(finding, "impact", errors);
-    
+
     if let Some(evidence_refs) = finding.get("evidence_refs").and_then(|v| v.as_array()) {
         if evidence_refs.len() > MAX_EVIDENCE_PER_FINDING {
-            errors.push(format!("{}.evidence_refs: too many evidence references: {} > {}", 
-                prefix, evidence_refs.len(), MAX_EVIDENCE_PER_FINDING));
+            errors.push(format!(
+                "{}.evidence_refs: too many evidence references: {} > {}",
+                prefix,
+                evidence_refs.len(),
+                MAX_EVIDENCE_PER_FINDING
+            ));
         }
     }
-    
+
     if let Some(recs) = finding.get("recommendations").and_then(|v| v.as_array()) {
         if recs.len() > MAX_RECOMMENDATIONS_PER_FINDING {
-            errors.push(format!("{}.recommendations: too many recommendations: {} > {}", 
-                prefix, recs.len(), MAX_RECOMMENDATIONS_PER_FINDING));
+            errors.push(format!(
+                "{}.recommendations: too many recommendations: {} > {}",
+                prefix,
+                recs.len(),
+                MAX_RECOMMENDATIONS_PER_FINDING
+            ));
         }
     }
-    
+
     // Validate severity
     if let Some(severity) = finding.get("severity").and_then(|v| v.as_str()) {
         if !matches!(severity, "info" | "low" | "medium" | "high" | "critical") {
             errors.push(format!("{}.severity: invalid value '{}'", prefix, severity));
         }
     }
-    
+
     // Validate confidence
     if let Some(confidence) = finding.get("confidence").and_then(|v| v.as_str()) {
         if !matches!(confidence, "low" | "medium" | "high" | "verified") {
-            errors.push(format!("{}.confidence: invalid value '{}'", prefix, confidence));
+            errors.push(format!(
+                "{}.confidence: invalid value '{}'",
+                prefix, confidence
+            ));
         }
     }
-    
+
     // Validate category
     if let Some(category) = finding.get("category").and_then(|v| v.as_str()) {
         let valid_categories = [
-            "performance", "memory", "cpu", "network", "dns_pipeline",
-            "cache", "security", "reliability", "configuration",
-            "dependency", "async_runtime", "lock_contention", "storage"
+            "performance",
+            "memory",
+            "cpu",
+            "network",
+            "dns_pipeline",
+            "cache",
+            "security",
+            "reliability",
+            "configuration",
+            "dependency",
+            "async_runtime",
+            "lock_contention",
+            "storage",
         ];
         if !valid_categories.contains(&category) {
             errors.push(format!("{}.category: invalid value '{}'", prefix, category));
@@ -263,7 +299,7 @@ fn validate_finding(finding: &Value, index: usize, errors: &mut Vec<String>, war
 fn validate_evidence(evidence: &[Value], errors: &mut Vec<String>, warnings: &mut Vec<String>) {
     for (i, ev) in evidence.iter().enumerate() {
         let prefix = format!("evidence[{}]", i);
-        
+
         check_required_field(ev, "id", errors);
         check_required_field(ev, "finding_id", errors);
         check_required_field(ev, "evidence_type", errors);
@@ -271,10 +307,15 @@ fn validate_evidence(evidence: &[Value], errors: &mut Vec<String>, warnings: &mu
         check_required_field(ev, "data", errors);
         check_required_field(ev, "timestamp", errors);
         check_required_field(ev, "size_bytes", errors);
-        
+
         if let Some(size) = ev.get("size_bytes").and_then(|v| v.as_u64()) {
             if size > super::types::Evidence::MAX_SIZE as u64 {
-                errors.push(format!("{}.size_bytes: evidence too large: {} > {}", prefix, size, super::types::Evidence::MAX_SIZE));
+                errors.push(format!(
+                    "{}.size_bytes: evidence too large: {} > {}",
+                    prefix,
+                    size,
+                    super::types::Evidence::MAX_SIZE
+                ));
             }
         }
     }
@@ -283,7 +324,7 @@ fn validate_evidence(evidence: &[Value], errors: &mut Vec<String>, warnings: &mu
 fn validate_recommendations(recs: &[Value], errors: &mut Vec<String>, warnings: &mut Vec<String>) {
     for (i, rec) in recs.iter().enumerate() {
         let prefix = format!("recommendations[{}]", i);
-        
+
         check_required_field(rec, "id", errors);
         check_required_field(rec, "finding_id", errors);
         check_required_field(rec, "title", errors);
@@ -306,12 +347,12 @@ impl ValidationResult {
     pub fn is_valid(&self) -> bool {
         self.valid && self.errors.is_empty()
     }
-    
+
     pub fn add_error(&mut self, error: String) {
         self.errors.push(error);
         self.valid = false;
     }
-    
+
     pub fn add_warning(&mut self, warning: String) {
         self.warnings.push(warning);
     }

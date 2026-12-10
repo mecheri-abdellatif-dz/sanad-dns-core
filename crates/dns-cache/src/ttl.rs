@@ -34,7 +34,7 @@ impl TtlEntry {
         let elapsed = SystemTime::now()
             .duration_since(self.created_at)
             .unwrap_or(Duration::MAX);
-        
+
         let effective_ttl = policy.effective_ttl(self.ttl_seconds, self.is_negative);
         elapsed >= Duration::from_secs(effective_ttl as u64)
     }
@@ -44,10 +44,10 @@ impl TtlEntry {
         let elapsed = SystemTime::now()
             .duration_since(self.created_at)
             .unwrap_or(Duration::MAX);
-        
+
         let effective_ttl = policy.effective_ttl(self.ttl_seconds, self.is_negative);
         let elapsed_secs = elapsed.as_secs() as u32;
-        
+
         if elapsed_secs >= effective_ttl {
             0
         } else {
@@ -89,15 +89,15 @@ pub struct TtlPolicy {
 impl Default for TtlPolicy {
     fn default() -> Self {
         Self {
-            min_ttl: 1,           // 1 second minimum
-            max_ttl: 86400,       // 24 hours maximum
-            negative_ttl: 300,    // 5 minutes for negative responses
+            min_ttl: 1,        // 1 second minimum
+            max_ttl: 86400,    // 24 hours maximum
+            negative_ttl: 300, // 5 minutes for negative responses
             serve_stale_enabled: true,
             stale_ttl: Some(86400), // 24 hours stale
-            cname_ttl: 3600,      // 1 hour for CNAME
+            cname_ttl: 3600,        // 1 hour for CNAME
             respect_authoritative: true,
-            wildcard_ttl: 3600,   // 1 hour for wildcard
-            referral_ttl: 3600,   // 1 hour for referrals
+            wildcard_ttl: 3600, // 1 hour for wildcard
+            referral_ttl: 3600, // 1 hour for referrals
         }
     }
 }
@@ -107,11 +107,11 @@ impl TtlPolicy {
     pub fn conservative() -> Self {
         Self {
             min_ttl: 60,
-            max_ttl: 604800,      // 1 week
-            negative_ttl: 3600,   // 1 hour
+            max_ttl: 604800,    // 1 week
+            negative_ttl: 3600, // 1 hour
             serve_stale_enabled: true,
             stale_ttl: Some(604800), // 1 week stale
-            cname_ttl: 86400,     // 1 day
+            cname_ttl: 86400,        // 1 day
             respect_authoritative: true,
             wildcard_ttl: 86400,
             referral_ttl: 86400,
@@ -122,11 +122,11 @@ impl TtlPolicy {
     pub fn aggressive() -> Self {
         Self {
             min_ttl: 1,
-            max_ttl: 3600,        // 1 hour
-            negative_ttl: 60,     // 1 minute
+            max_ttl: 3600,    // 1 hour
+            negative_ttl: 60, // 1 minute
             serve_stale_enabled: false,
             stale_ttl: None,
-            cname_ttl: 300,       // 5 minutes
+            cname_ttl: 300, // 5 minutes
             respect_authoritative: true,
             wildcard_ttl: 300,
             referral_ttl: 300,
@@ -137,10 +137,10 @@ impl TtlPolicy {
     pub fn development() -> Self {
         Self {
             min_ttl: 1,
-            max_ttl: 10,          // 10 seconds
-            negative_ttl: 5,      // 5 seconds
+            max_ttl: 10,     // 10 seconds
+            negative_ttl: 5, // 5 seconds
             serve_stale_enabled: true,
-            stale_ttl: Some(30),  // 30 seconds stale
+            stale_ttl: Some(30), // 30 seconds stale
             cname_ttl: 10,
             respect_authoritative: false,
             wildcard_ttl: 10,
@@ -153,7 +153,7 @@ impl TtlPolicy {
         if is_negative {
             return self.negative_ttl.clamp(self.min_ttl, self.max_ttl);
         }
-        
+
         if self.respect_authoritative {
             original_ttl.clamp(self.min_ttl, self.max_ttl)
         } else {
@@ -234,7 +234,12 @@ impl TtlManager {
     }
 
     /// Calculate adjusted TTL for a response record
-    pub fn adjust_ttl(&self, record_ttl: u32, is_negative: bool, record_type: Option<RecordType>) -> u32 {
+    pub fn adjust_ttl(
+        &self,
+        record_ttl: u32,
+        is_negative: bool,
+        record_type: Option<RecordType>,
+    ) -> u32 {
         let mut ttl = record_ttl;
 
         // Apply negative TTL if needed
@@ -249,7 +254,9 @@ impl TtlManager {
             ttl = self.apply_record_type_ttl(ttl, rtype);
         }
 
-        self.stats.ttl_adjusted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.stats
+            .ttl_adjusted
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         ttl
     }
 
@@ -273,21 +280,37 @@ impl TtlManager {
     /// Get TTL statistics
     pub fn stats(&self) -> TtlStatsSnapshot {
         TtlStatsSnapshot {
-            total_entries: self.stats.total_entries.load(std::sync::atomic::Ordering::Relaxed),
-            expired_entries: self.stats.expired_entries.load(std::sync::atomic::Ordering::Relaxed),
-            stale_served: self.stats.stale_served.load(std::sync::atomic::Ordering::Relaxed),
-            ttl_adjusted: self.stats.ttl_adjusted.load(std::sync::atomic::Ordering::Relaxed),
+            total_entries: self
+                .stats
+                .total_entries
+                .load(std::sync::atomic::Ordering::Relaxed),
+            expired_entries: self
+                .stats
+                .expired_entries
+                .load(std::sync::atomic::Ordering::Relaxed),
+            stale_served: self
+                .stats
+                .stale_served
+                .load(std::sync::atomic::Ordering::Relaxed),
+            ttl_adjusted: self
+                .stats
+                .ttl_adjusted
+                .load(std::sync::atomic::Ordering::Relaxed),
         }
     }
 
     /// Record an expired entry
     pub fn record_expired(&self) {
-        self.stats.expired_entries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.stats
+            .expired_entries
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Record a stale-served entry
     pub fn record_stale_served(&self) {
-        self.stats.stale_served.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.stats
+            .stale_served
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -322,7 +345,7 @@ mod tests {
     #[test]
     fn test_ttl_entry_creation() {
         let entry = TtlEntry::new(3600, false);
-        
+
         assert_eq!(entry.ttl_seconds, 3600);
         assert!(!entry.is_negative);
     }
@@ -331,10 +354,10 @@ mod tests {
     fn test_ttl_entry_expiration() {
         let policy = TtlPolicy::default();
         let entry = TtlEntry::new(1, false); // 1 second TTL
-        
+
         // Should not be expired immediately
         assert!(!entry.is_expired(&policy));
-        
+
         // Wait for expiration
         std::thread::sleep(Duration::from_secs(2));
         assert!(entry.is_expired(&policy));
@@ -344,7 +367,7 @@ mod tests {
     fn test_ttl_entry_remaining() {
         let policy = TtlPolicy::default();
         let entry = TtlEntry::new(3600, false);
-        
+
         let remaining = entry.remaining_ttl(&policy);
         assert!(remaining > 0 && remaining <= 3600);
     }
@@ -352,7 +375,7 @@ mod tests {
     #[test]
     fn test_ttl_policy_defaults() {
         let policy = TtlPolicy::default();
-        
+
         assert_eq!(policy.min_ttl, 1);
         assert_eq!(policy.max_ttl, 86400);
         assert_eq!(policy.negative_ttl, 300);
@@ -363,12 +386,12 @@ mod tests {
     #[test]
     fn test_ttl_policy_effective_ttl() {
         let policy = TtlPolicy::default();
-        
+
         // Positive response
         assert_eq!(policy.effective_ttl(3600, false), 3600);
         assert_eq!(policy.effective_ttl(0, false), policy.min_ttl);
         assert_eq!(policy.effective_ttl(100000, false), policy.max_ttl);
-        
+
         // Negative response
         assert_eq!(policy.effective_ttl(0, true), policy.negative_ttl);
     }
@@ -376,7 +399,7 @@ mod tests {
     #[test]
     fn test_ttl_policy_conservative() {
         let policy = TtlPolicy::conservative();
-        
+
         assert_eq!(policy.min_ttl, 60);
         assert_eq!(policy.max_ttl, 604800);
         assert!(policy.serve_stale_enabled);
@@ -385,7 +408,7 @@ mod tests {
     #[test]
     fn test_ttl_policy_aggressive() {
         let policy = TtlPolicy::aggressive();
-        
+
         assert_eq!(policy.max_ttl, 3600);
         assert!(!policy.serve_stale_enabled);
     }
@@ -393,7 +416,7 @@ mod tests {
     #[test]
     fn test_ttl_policy_development() {
         let policy = TtlPolicy::development();
-        
+
         assert_eq!(policy.max_ttl, 10);
         assert_eq!(policy.negative_ttl, 5);
     }
@@ -401,13 +424,13 @@ mod tests {
     #[test]
     fn test_ttl_manager() {
         let manager = TtlManager::new(TtlPolicy::default());
-        
+
         let adjusted = manager.adjust_ttl(3600, false, Some(RecordType::A));
         assert_eq!(adjusted, 3600);
-        
+
         let adjusted = manager.adjust_ttl(0, false, Some(RecordType::A));
         assert_eq!(adjusted, 1); // min_ttl
-        
+
         let adjusted = manager.adjust_ttl(100000, false, Some(RecordType::A));
         assert_eq!(adjusted, 86400); // max_ttl
     }
@@ -415,7 +438,7 @@ mod tests {
     #[test]
     fn test_ttl_manager_cname() {
         let manager = TtlManager::new(TtlPolicy::default());
-        
+
         let adjusted = manager.adjust_ttl(10000, false, Some(RecordType::CNAME));
         assert_eq!(adjusted, 3600); // cname_ttl limit
     }
@@ -423,7 +446,7 @@ mod tests {
     #[test]
     fn test_ttl_manager_negative() {
         let manager = TtlManager::new(TtlPolicy::default());
-        
+
         let adjusted = manager.adjust_ttl(3600, true, Some(RecordType::A));
         assert_eq!(adjusted, 300); // negative_ttl
     }
@@ -431,7 +454,7 @@ mod tests {
     #[test]
     fn test_can_serve_stale() {
         let manager = TtlManager::new(TtlPolicy::default());
-        
+
         assert!(manager.can_serve_stale(Duration::from_secs(100)));
         assert!(!manager.can_serve_stale(Duration::from_secs(100000)));
     }
@@ -439,11 +462,11 @@ mod tests {
     #[test]
     fn test_ttl_stats() {
         let manager = TtlManager::new(TtlPolicy::default());
-        
+
         manager.record_expired();
         manager.record_expired();
         manager.record_stale_served();
-        
+
         let stats = manager.stats();
         assert_eq!(stats.expired_entries, 2);
         assert_eq!(stats.stale_served, 1);
@@ -453,10 +476,10 @@ mod tests {
     fn test_ttl_entry_negative() {
         let entry = TtlEntry::new(300, true);
         let policy = TtlPolicy::default();
-        
+
         assert!(entry.is_negative);
         assert!(!entry.is_expired(&policy));
-        
+
         let remaining = entry.remaining_ttl(&policy);
         assert!(remaining > 0 && remaining <= 300);
     }

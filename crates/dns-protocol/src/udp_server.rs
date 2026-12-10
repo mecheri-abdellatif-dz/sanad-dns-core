@@ -1,18 +1,20 @@
 //! UDP DNS Server Implementation
 
+use anyhow::{Context, Result};
+use hickory_proto::op::Message;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-use anyhow::{Context, Result};
 use tokio::net::UdpSocket;
 use tokio::task::JoinHandle;
 use tokio_util::codec::Decoder;
 use tracing::{debug, error, info, warn};
-use hickory_proto::op::Message;
 
-use crate::{build_error_response, DnsProtocol, DnsRequest, DnsResponse, DnsServer, RequestHandler};
 use crate::codec::DnsUdpCodec;
 use crate::dns_message::is_valid_query;
+use crate::{
+    build_error_response, DnsProtocol, DnsRequest, DnsResponse, DnsServer, RequestHandler,
+};
 use hickory_proto::op::ResponseCode;
 
 /// UDP Server configuration
@@ -43,14 +45,15 @@ impl UdpServer {
             worker_handles: Vec::new(),
         }
     }
-    
+
     pub async fn bind(&mut self) -> Result<()> {
-        let socket = UdpSocket::bind(self.config.bind_addr).await
+        let socket = UdpSocket::bind(self.config.bind_addr)
+            .await
             .context("Failed to bind UDP socket")?;
-        
+
         let local_addr = socket.local_addr()?;
         info!("UDP DNS server listening on {}", local_addr);
-        
+
         self.socket = Some(Arc::new(socket));
         Ok(())
     }
@@ -59,20 +62,18 @@ impl UdpServer {
 #[async_trait::async_trait]
 impl DnsServer for UdpServer {
     async fn start(&mut self) -> Result<()> {
-        let socket = self.socket.as_ref()
-            .context("Server not bound")?
-            .clone();
-        
+        let socket = self.socket.as_ref().context("Server not bound")?.clone();
+
         let handler = self.handler.clone();
         let config = self.config.clone();
         let (shutdown_tx, mut shutdown_rx) = tokio::sync::oneshot::channel();
         self.shutdown_tx = Some(shutdown_tx);
-        
+
         let socket_clone = socket.clone();
         let handle = tokio::spawn(async move {
             let mut buf = vec![0u8; config.max_packet_size];
             let mut codec = DnsUdpCodec;
-            
+
             loop {
                 tokio::select! {
                     _ = &mut shutdown_rx => {
@@ -83,7 +84,7 @@ impl DnsServer for UdpServer {
                         match result {
                             Ok((len, client_addr)) => {
                                 let data = &buf[..len];
-                                
+
                                 // Parse message
                                 let mut codec = DnsUdpCodec;
                                 let mut bytes = bytes::BytesMut::from(data);
@@ -95,7 +96,7 @@ impl DnsServer for UdpServer {
                                         continue;
                                     }
                                 };
-                                
+
                                 // Validate query
                                 if !is_valid_query(&request_msg) {
                                     warn!("Invalid DNS query from {}", client_addr);
@@ -104,7 +105,7 @@ impl DnsServer for UdpServer {
                                     let _ = socket.send_to(&response_data, client_addr).await;
                                     continue;
                                 }
-                                
+
                                 // Create request context
                                 let request = DnsRequest {
                                     message: request_msg,
@@ -114,16 +115,16 @@ impl DnsServer for UdpServer {
                                     tls_verified: false,
                                     ecs: None,
                                 };
-                                
+
                                 // Handle request
                                 let handler = handler.clone();
                                 let socket = socket.clone();
                                 tokio::spawn(async move {
                                     let response = handler.handle(request).await;
-                                    
+
                                     // Serialize response
                                     let response_data = crate::dns_message::serialize_message(&response.message).unwrap_or_default();
-                                    
+
                                     // Send response
                                     if let Err(e) = socket.send_to(&response_data, client_addr).await {
                                         warn!("Failed to send UDP response to {}: {}", client_addr, e);
@@ -138,30 +139,31 @@ impl DnsServer for UdpServer {
                 }
             }
         });
-        
+
         self.worker_handles.push(handle);
         Ok(())
     }
-    
+
     async fn stop(&mut self) -> Result<()> {
         if let Some(tx) = self.shutdown_tx.take() {
             let _ = tx.send(());
         }
-        
+
         for handle in self.worker_handles.drain(..) {
             handle.await?;
         }
-        
+
         info!("UDP server stopped");
         Ok(())
     }
-    
+
     fn local_addr(&self) -> SocketAddr {
-        self.socket.as_ref()
+        self.socket
+            .as_ref()
             .map(|s| s.local_addr().unwrap())
             .unwrap_or(self.config.bind_addr)
     }
-    
+
     fn protocol(&self) -> DnsProtocol {
         DnsProtocol::Udp
     }
@@ -179,7 +181,7 @@ impl Drop for UdpServer {
 mod tests {
     use super::*;
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-    
+
     #[test]
     fn test_udp_server_config() {
         let config = UdpServerConfig {
@@ -188,7 +190,7 @@ mod tests {
             worker_count: 4,
             request_timeout: Duration::from_secs(5),
         };
-        
+
         assert_eq!(config.bind_addr.port(), 53);
         assert_eq!(config.max_packet_size, 4096);
     }

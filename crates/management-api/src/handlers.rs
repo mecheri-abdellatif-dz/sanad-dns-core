@@ -1,7 +1,7 @@
 //! API Handlers
 
 use axum::{
-    extract::{State, Path, Query, Json},
+    extract::{Json, Path, Query, State},
     http::StatusCode,
     response::Json as ResponseJson,
 };
@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::models::{ApiState, ApiResponse, PaginatedResponse, StatsResponse, HealthResponse};
+use crate::models::{ApiResponse, ApiState, HealthResponse, PaginatedResponse, StatsResponse};
 
 /// Health check
 pub async fn health(State(state): State<ApiState>) -> ResponseJson<ApiResponse<HealthResponse>> {
@@ -26,7 +26,7 @@ pub async fn get_stats(State(state): State<ApiState>) -> ResponseJson<ApiRespons
     let engine_stats = state.engine.stats();
     let cache_stats = state.cache.stats();
     let filter_stats = state.filter_engine.stats();
-    
+
     ResponseJson(ApiResponse::ok(StatsResponse {
         engine: engine_stats,
         cache: cache_stats,
@@ -36,19 +36,25 @@ pub async fn get_stats(State(state): State<ApiState>) -> ResponseJson<ApiRespons
 }
 
 /// Get cache stats
-pub async fn get_cache_stats(State(state): State<ApiState>) -> ResponseJson<ApiResponse<dns_cache::CacheStatsSnapshot>> {
+pub async fn get_cache_stats(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<dns_cache::CacheStatsSnapshot>> {
     let stats = state.cache.stats();
     ResponseJson(ApiResponse::ok(stats))
 }
 
 /// Get filter stats
-pub async fn get_filter_stats(State(state): State<ApiState>) -> ResponseJson<ApiResponse<filter_index::FilterStats>> {
+pub async fn get_filter_stats(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<filter_index::FilterStats>> {
     let stats = state.filter_engine.stats();
     ResponseJson(ApiResponse::ok(stats))
 }
 
 /// Get resolver stats
-pub async fn get_resolver_stats(State(state): State<ApiState>) -> ResponseJson<ApiResponse<dns_resolver::ResolverStats>> {
+pub async fn get_resolver_stats(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<dns_resolver::ResolverStats>> {
     let _ = state.engine.stats(); // Would get from resolver
     ResponseJson(ApiResponse::ok(dns_resolver::ResolverStats {
         total_queries: 0,
@@ -61,7 +67,9 @@ pub async fn get_resolver_stats(State(state): State<ApiState>) -> ResponseJson<A
 }
 
 /// Get current config
-pub async fn get_config(State(state): State<ApiState>) -> ResponseJson<ApiResponse<config_engine::SanadConfig>> {
+pub async fn get_config(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<config_engine::SanadConfig>> {
     let config = state.config.read().await.clone();
     ResponseJson(ApiResponse::ok(config))
 }
@@ -75,27 +83,29 @@ pub async fn update_config(
     if let Err(e) = config_engine::ConfigValidator::new().validate(&req.config) {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     // Apply config
     *state.config.write().await = req.config.clone();
-    
+
     // Reload engine
     if let Err(e) = state.engine.reload_config(req.config).await {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     ResponseJson(ApiResponse::ok(()))
 }
 
 /// Reload config from file
 pub async fn reload_config(State(state): State<ApiState>) -> ResponseJson<ApiResponse<()>> {
     let config_path = state.config.read().await.dns.listen_address.clone(); // placeholder
-    // In real implementation, would reload from config file
+                                                                            // In real implementation, would reload from config file
     ResponseJson(ApiResponse::ok(()))
 }
 
 /// Get DNS config
-pub async fn get_dns_config(State(state): State<ApiState>) -> ResponseJson<ApiResponse<config_engine::DnsConfig>> {
+pub async fn get_dns_config(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<config_engine::DnsConfig>> {
     let config = state.config.read().await;
     ResponseJson(ApiResponse::ok(config.dns.clone()))
 }
@@ -108,18 +118,20 @@ pub async fn update_dns_config(
     let mut config = state.config.write().await;
     config.dns = dns_config;
     drop(config);
-    
+
     // Reload engine
     let cfg = state.config.read().await.clone();
     if let Err(e) = state.engine.reload_config(cfg).await {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     ResponseJson(ApiResponse::ok(()))
 }
 
 /// Get filtering config
-pub async fn get_filtering_config(State(state): State<ApiState>) -> ResponseJson<ApiResponse<config_engine::FilteringConfig>> {
+pub async fn get_filtering_config(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<config_engine::FilteringConfig>> {
     let config = state.config.read().await;
     ResponseJson(ApiResponse::ok(config.filtering.clone()))
 }
@@ -132,17 +144,19 @@ pub async fn update_filtering_config(
     let mut config = state.config.write().await;
     config.filtering = filtering;
     drop(config);
-    
+
     let cfg = state.config.read().await.clone();
     if let Err(e) = state.engine.reload_config(cfg).await {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     ResponseJson(ApiResponse::ok(()))
 }
 
 /// List filter lists
-pub async fn list_filter_lists(State(state): State<ApiState>) -> ResponseJson<ApiResponse<Vec<config_engine::FilterListConfig>>> {
+pub async fn list_filter_lists(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<Vec<config_engine::FilterListConfig>>> {
     let config = state.config.read().await;
     ResponseJson(ApiResponse::ok(config.filtering.filter_lists.clone()))
 }
@@ -159,21 +173,24 @@ pub async fn add_filter_list(
         _ => config_engine::FilterListFormat::AdGuard,
     };
     let mut config = state.config.write().await;
-    config.filtering.filter_lists.push(config_engine::FilterListConfig {
-        name: req.name,
-        url: req.url,
-        path: req.path,
-        format,
-        enabled: req.enabled,
-        update_interval_hours: 24,
-    });
+    config
+        .filtering
+        .filter_lists
+        .push(config_engine::FilterListConfig {
+            name: req.name,
+            url: req.url,
+            path: req.path,
+            format,
+            enabled: req.enabled,
+            update_interval_hours: 24,
+        });
     drop(config);
-    
+
     let cfg = state.config.read().await.clone();
     if let Err(e) = state.engine.reload_config(cfg).await {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     ResponseJson(ApiResponse::ok(()))
 }
 
@@ -183,7 +200,12 @@ pub async fn get_filter_list(
     Path(name): Path<String>,
 ) -> ResponseJson<ApiResponse<config_engine::FilterListConfig>> {
     let config = state.config.read().await;
-    if let Some(list) = config.filtering.filter_lists.iter().find(|l| l.name == name) {
+    if let Some(list) = config
+        .filtering
+        .filter_lists
+        .iter()
+        .find(|l| l.name == name)
+    {
         ResponseJson(ApiResponse::ok(list.clone()))
     } else {
         ResponseJson(ApiResponse::err("Filter list not found".to_string()))
@@ -197,7 +219,12 @@ pub async fn update_filter_list(
     Json(req): Json<crate::models::FilterListRequest>,
 ) -> ResponseJson<ApiResponse<()>> {
     let mut config = state.config.write().await;
-    if let Some(list) = config.filtering.filter_lists.iter_mut().find(|l| l.name == name) {
+    if let Some(list) = config
+        .filtering
+        .filter_lists
+        .iter_mut()
+        .find(|l| l.name == name)
+    {
         list.url = req.url;
         list.path = req.path;
         list.format = match req.format.as_deref() {
@@ -208,12 +235,12 @@ pub async fn update_filter_list(
         };
         list.enabled = req.enabled;
         drop(config);
-        
+
         let cfg = state.config.read().await.clone();
         if let Err(e) = state.engine.reload_config(cfg).await {
             return ResponseJson(ApiResponse::err(e.to_string()));
         }
-        
+
         ResponseJson(ApiResponse::ok(()))
     } else {
         ResponseJson(ApiResponse::err("Filter list not found".to_string()))
@@ -228,12 +255,12 @@ pub async fn delete_filter_list(
     let mut config = state.config.write().await;
     config.filtering.filter_lists.retain(|l| l.name != name);
     drop(config);
-    
+
     let cfg = state.config.read().await.clone();
     if let Err(e) = state.engine.reload_config(cfg).await {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     ResponseJson(ApiResponse::ok(()))
 }
 
@@ -254,15 +281,20 @@ pub async fn enable_filter_list(
     Path(name): Path<String>,
 ) -> ResponseJson<ApiResponse<()>> {
     let mut config = state.config.write().await;
-    if let Some(list) = config.filtering.filter_lists.iter_mut().find(|l| l.name == name) {
+    if let Some(list) = config
+        .filtering
+        .filter_lists
+        .iter_mut()
+        .find(|l| l.name == name)
+    {
         list.enabled = true;
         drop(config);
-        
+
         let cfg = state.config.read().await.clone();
         if let Err(e) = state.engine.reload_config(cfg).await {
             return ResponseJson(ApiResponse::err(e.to_string()));
         }
-        
+
         ResponseJson(ApiResponse::ok(()))
     } else {
         ResponseJson(ApiResponse::err("Filter list not found".to_string()))
@@ -275,15 +307,20 @@ pub async fn disable_filter_list(
     Path(name): Path<String>,
 ) -> ResponseJson<ApiResponse<()>> {
     let mut config = state.config.write().await;
-    if let Some(list) = config.filtering.filter_lists.iter_mut().find(|l| l.name == name) {
+    if let Some(list) = config
+        .filtering
+        .filter_lists
+        .iter_mut()
+        .find(|l| l.name == name)
+    {
         list.enabled = false;
         drop(config);
-        
+
         let cfg = state.config.read().await.clone();
         if let Err(e) = state.engine.reload_config(cfg).await {
             return ResponseJson(ApiResponse::err(e.to_string()));
         }
-        
+
         ResponseJson(ApiResponse::ok(()))
     } else {
         ResponseJson(ApiResponse::err("Filter list not found".to_string()))
@@ -291,7 +328,9 @@ pub async fn disable_filter_list(
 }
 
 /// List custom rules
-pub async fn list_custom_rules(State(state): State<ApiState>) -> ResponseJson<ApiResponse<Vec<config_engine::FilterRuleConfig>>> {
+pub async fn list_custom_rules(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<Vec<config_engine::FilterRuleConfig>>> {
     let config = state.config.read().await;
     ResponseJson(ApiResponse::ok(config.filtering.custom_rules.clone()))
 }
@@ -307,16 +346,16 @@ pub async fn add_custom_rule(
         action: parse_filter_action(&req.action),
         comment: req.comment,
     };
-    
+
     let mut config = state.config.write().await;
     config.filtering.custom_rules.push(rule);
     drop(config);
-    
+
     let cfg = state.config.read().await.clone();
     if let Err(e) = state.engine.reload_config(cfg).await {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     ResponseJson(ApiResponse::ok(()))
 }
 
@@ -332,12 +371,12 @@ pub async fn update_custom_rule(
         rule.action = parse_filter_action(&req.action);
         rule.comment = req.comment;
         drop(config);
-        
+
         let cfg = state.config.read().await.clone();
         if let Err(e) = state.engine.reload_config(cfg).await {
             return ResponseJson(ApiResponse::err(e.to_string()));
         }
-        
+
         ResponseJson(ApiResponse::ok(()))
     } else {
         ResponseJson(ApiResponse::err("Rule not found".to_string()))
@@ -353,12 +392,12 @@ pub async fn delete_custom_rule(
     if index < config.filtering.custom_rules.len() {
         config.filtering.custom_rules.remove(index);
         drop(config);
-        
+
         let cfg = state.config.read().await.clone();
         if let Err(e) = state.engine.reload_config(cfg).await {
             return ResponseJson(ApiResponse::err(e.to_string()));
         }
-        
+
         ResponseJson(ApiResponse::ok(()))
     } else {
         ResponseJson(ApiResponse::err("Rule not found".to_string()))
@@ -366,7 +405,9 @@ pub async fn delete_custom_rule(
 }
 
 /// List rewrites
-pub async fn list_rewrites(State(state): State<ApiState>) -> ResponseJson<ApiResponse<Vec<config_engine::RewriteRuleConfig>>> {
+pub async fn list_rewrites(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<Vec<config_engine::RewriteRuleConfig>>> {
     let config = state.config.read().await;
     ResponseJson(ApiResponse::ok(config.filtering.rewrite_rules.clone()))
 }
@@ -379,12 +420,12 @@ pub async fn add_rewrite(
     let mut config = state.config.write().await;
     config.filtering.rewrite_rules.push(rewrite);
     drop(config);
-    
+
     let cfg = state.config.read().await.clone();
     if let Err(e) = state.engine.reload_config(cfg).await {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     ResponseJson(ApiResponse::ok(()))
 }
 
@@ -398,12 +439,12 @@ pub async fn update_rewrite(
     if let Some(r) = config.filtering.rewrite_rules.get_mut(index) {
         *r = rewrite;
         drop(config);
-        
+
         let cfg = state.config.read().await.clone();
         if let Err(e) = state.engine.reload_config(cfg).await {
             return ResponseJson(ApiResponse::err(e.to_string()));
         }
-        
+
         ResponseJson(ApiResponse::ok(()))
     } else {
         ResponseJson(ApiResponse::err("Rewrite not found".to_string()))
@@ -419,12 +460,12 @@ pub async fn delete_rewrite(
     if index < config.filtering.rewrite_rules.len() {
         config.filtering.rewrite_rules.remove(index);
         drop(config);
-        
+
         let cfg = state.config.read().await.clone();
         if let Err(e) = state.engine.reload_config(cfg).await {
             return ResponseJson(ApiResponse::err(e.to_string()));
         }
-        
+
         ResponseJson(ApiResponse::ok(()))
     } else {
         ResponseJson(ApiResponse::err("Rewrite not found".to_string()))
@@ -432,7 +473,9 @@ pub async fn delete_rewrite(
 }
 
 /// List clients
-pub async fn list_clients(State(state): State<ApiState>) -> ResponseJson<ApiResponse<Vec<config_engine::ClientConfig>>> {
+pub async fn list_clients(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<Vec<config_engine::ClientConfig>>> {
     let config = state.config.read().await;
     ResponseJson(ApiResponse::ok(config.clients.clone()))
 }
@@ -449,16 +492,16 @@ pub async fn add_client(
         policy: req.policy,
         schedule: None,
     };
-    
+
     let mut config = state.config.write().await;
     config.clients.push(client);
     drop(config);
-    
+
     let cfg = state.config.read().await.clone();
     if let Err(e) = state.engine.reload_config(cfg).await {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     ResponseJson(ApiResponse::ok(()))
 }
 
@@ -487,12 +530,12 @@ pub async fn update_client(
         client.tags = req.tags;
         client.policy = req.policy;
         drop(config);
-        
+
         let cfg = state.config.read().await.clone();
         if let Err(e) = state.engine.reload_config(cfg).await {
             return ResponseJson(ApiResponse::err(e.to_string()));
         }
-        
+
         ResponseJson(ApiResponse::ok(()))
     } else {
         ResponseJson(ApiResponse::err("Client not found".to_string()))
@@ -507,17 +550,19 @@ pub async fn delete_client(
     let mut config = state.config.write().await;
     config.clients.retain(|c| c.name != name);
     drop(config);
-    
+
     let cfg = state.config.read().await.clone();
     if let Err(e) = state.engine.reload_config(cfg).await {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     ResponseJson(ApiResponse::ok(()))
 }
 
 /// List blocked services
-pub async fn list_blocked_services(State(state): State<ApiState>) -> ResponseJson<ApiResponse<Vec<config_engine::BlockedServiceConfig>>> {
+pub async fn list_blocked_services(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<Vec<config_engine::BlockedServiceConfig>>> {
     let config = state.config.read().await;
     ResponseJson(ApiResponse::ok(config.blocked_services.clone()))
 }
@@ -530,12 +575,12 @@ pub async fn add_blocked_service(
     let mut config = state.config.write().await;
     config.blocked_services.push(service);
     drop(config);
-    
+
     let cfg = state.config.read().await.clone();
     if let Err(e) = state.engine.reload_config(cfg).await {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     ResponseJson(ApiResponse::ok(()))
 }
 
@@ -549,12 +594,12 @@ pub async fn update_blocked_service(
     if let Some(s) = config.blocked_services.iter_mut().find(|s| s.name == name) {
         *s = service;
         drop(config);
-        
+
         let cfg = state.config.read().await.clone();
         if let Err(e) = state.engine.reload_config(cfg).await {
             return ResponseJson(ApiResponse::err(e.to_string()));
         }
-        
+
         ResponseJson(ApiResponse::ok(()))
     } else {
         ResponseJson(ApiResponse::err("Blocked service not found".to_string()))
@@ -569,17 +614,19 @@ pub async fn delete_blocked_service(
     let mut config = state.config.write().await;
     config.blocked_services.retain(|s| s.name != name);
     drop(config);
-    
+
     let cfg = state.config.read().await.clone();
     if let Err(e) = state.engine.reload_config(cfg).await {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     ResponseJson(ApiResponse::ok(()))
 }
 
 /// Get safe search config
-pub async fn get_safe_search(State(state): State<ApiState>) -> ResponseJson<ApiResponse<config_engine::SafeSearchConfig>> {
+pub async fn get_safe_search(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<config_engine::SafeSearchConfig>> {
     let config = state.config.read().await;
     ResponseJson(ApiResponse::ok(config.safe_search.clone()))
 }
@@ -592,17 +639,19 @@ pub async fn update_safe_search(
     let mut config = state.config.write().await;
     config.safe_search = safe_search;
     drop(config);
-    
+
     let cfg = state.config.read().await.clone();
     if let Err(e) = state.engine.reload_config(cfg).await {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     ResponseJson(ApiResponse::ok(()))
 }
 
 /// Get parental control config
-pub async fn get_parental_control(State(state): State<ApiState>) -> ResponseJson<ApiResponse<config_engine::ParentalControlConfig>> {
+pub async fn get_parental_control(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<config_engine::ParentalControlConfig>> {
     let config = state.config.read().await;
     ResponseJson(ApiResponse::ok(config.parental_control.clone()))
 }
@@ -615,12 +664,12 @@ pub async fn update_parental_control(
     let mut config = state.config.write().await;
     config.parental_control = parental;
     drop(config);
-    
+
     let cfg = state.config.read().await.clone();
     if let Err(e) = state.engine.reload_config(cfg).await {
         return ResponseJson(ApiResponse::err(e.to_string()));
     }
-    
+
     ResponseJson(ApiResponse::ok(()))
 }
 
@@ -642,7 +691,11 @@ pub async fn query_log(
         end_time: params.end_time,
     };
 
-    let entries = state.query_logger.query(query_params).await.unwrap_or_default();
+    let entries = state
+        .query_logger
+        .query(query_params)
+        .await
+        .unwrap_or_default();
     let total = entries.len();
 
     let paginated = PaginatedResponse {
@@ -656,7 +709,9 @@ pub async fn query_log(
 }
 
 /// Query log stats
-pub async fn query_log_stats(State(state): State<ApiState>) -> ResponseJson<ApiResponse<query_logger::QueryLogStats>> {
+pub async fn query_log_stats(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<query_logger::QueryLogStats>> {
     let stats = state.query_logger.stats().await;
     ResponseJson(ApiResponse::ok(stats))
 }
@@ -676,7 +731,11 @@ pub async fn export_query_log(
         end_time: params.end_time,
     };
 
-    let csv = state.query_logger.export_csv(query_params).await.unwrap_or_default();
+    let csv = state
+        .query_logger
+        .export_csv(query_params)
+        .await
+        .unwrap_or_default();
     ResponseJson(ApiResponse::ok(csv))
 }
 
@@ -691,7 +750,8 @@ pub async fn prefetch_cache(
     State(state): State<ApiState>,
     Json(domains): Json<Vec<String>>,
 ) -> ResponseJson<ApiResponse<()>> {
-    let keys: Vec<dns_cache::DnsCacheKey> = domains.iter()
+    let keys: Vec<dns_cache::DnsCacheKey> = domains
+        .iter()
         .map(|d| dns_cache::DnsCacheKey::simple(d, hickory_proto::rr::RecordType::A))
         .collect();
     state.cache.prefetch(keys);
@@ -699,7 +759,9 @@ pub async fn prefetch_cache(
 }
 
 /// List certificates
-pub async fn list_certificates(State(_state): State<ApiState>) -> ResponseJson<ApiResponse<Vec<String>>> {
+pub async fn list_certificates(
+    State(_state): State<ApiState>,
+) -> ResponseJson<ApiResponse<Vec<String>>> {
     ResponseJson(ApiResponse::ok(vec![]))
 }
 
@@ -733,11 +795,7 @@ pub async fn get_diagnostics_status(
 ) -> ResponseJson<ApiResponse<Value>> {
     let diagnostic = match state.diagnostic.as_ref() {
         Some(d) => d,
-        None => {
-            return ResponseJson(ApiResponse::err(
-                "diagnostics not enabled".to_string(),
-            ))
-        }
+        None => return ResponseJson(ApiResponse::err("diagnostics not enabled".to_string())),
     };
     let result: diagnostic_engine::ToolResult<diagnostic_engine::SystemStatus> =
         diagnostic.get_status().await;
@@ -764,7 +822,11 @@ fn parse_severities(value: &str) -> Option<Vec<diagnostic_engine::Severity>> {
         };
         out.push(sev);
     }
-    if out.is_empty() { None } else { Some(out) }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
 }
 
 /// Parse a comma-separated list of category strings into Vec<Category>.
@@ -790,7 +852,11 @@ fn parse_categories(value: &str) -> Option<Vec<diagnostic_engine::Category>> {
         };
         out.push(cat);
     }
-    if out.is_empty() { None } else { Some(out) }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
 }
 
 /// Get diagnostic findings (optionally filtered by severity/category)
@@ -800,11 +866,7 @@ pub async fn get_diagnostics_findings(
 ) -> ResponseJson<ApiResponse<Value>> {
     let diagnostic = match state.diagnostic.as_ref() {
         Some(d) => d,
-        None => {
-            return ResponseJson(ApiResponse::err(
-                "diagnostics not enabled".to_string(),
-            ))
-        }
+        None => return ResponseJson(ApiResponse::err("diagnostics not enabled".to_string())),
     };
 
     let mut filter = diagnostic_engine::FindingsFilter {
@@ -823,9 +885,9 @@ pub async fn get_diagnostics_findings(
         match parse_severities(sev_str) {
             Some(sev) => filter.severity = Some(sev),
             None => {
-                return ResponseJson(ApiResponse::err(
-                    format!("invalid severity value: {sev_str}"),
-                ))
+                return ResponseJson(ApiResponse::err(format!(
+                    "invalid severity value: {sev_str}"
+                )))
             }
         }
     }
@@ -834,9 +896,9 @@ pub async fn get_diagnostics_findings(
         match parse_categories(cat_str) {
             Some(cat) => filter.category = Some(cat),
             None => {
-                return ResponseJson(ApiResponse::err(
-                    format!("invalid category value: {cat_str}"),
-                ))
+                return ResponseJson(ApiResponse::err(format!(
+                    "invalid category value: {cat_str}"
+                )))
             }
         }
     }
@@ -849,9 +911,9 @@ pub async fn get_diagnostics_findings(
         match limit_str.parse::<usize>() {
             Ok(limit) => filter.limit = Some(limit),
             Err(_) => {
-                return ResponseJson(ApiResponse::err(
-                    format!("invalid limit value: {limit_str}"),
-                ))
+                return ResponseJson(ApiResponse::err(format!(
+                    "invalid limit value: {limit_str}"
+                )))
             }
         }
     }
@@ -859,11 +921,11 @@ pub async fn get_diagnostics_findings(
     let result: diagnostic_engine::ToolResult<Vec<diagnostic_engine::Finding>> =
         diagnostic.list_findings(filter);
     match result.data {
-        Some(data) => ResponseJson(ApiResponse::ok(
-            serde_json::to_value(&data).unwrap(),
-        )),
+        Some(data) => ResponseJson(ApiResponse::ok(serde_json::to_value(&data).unwrap())),
         None => ResponseJson(ApiResponse::err(
-            result.error.unwrap_or_else(|| "no findings data".to_string()),
+            result
+                .error
+                .unwrap_or_else(|| "no findings data".to_string()),
         )),
     }
 }
@@ -874,18 +936,12 @@ pub async fn post_diagnostics_run(
 ) -> ResponseJson<ApiResponse<Value>> {
     let diagnostic = match state.diagnostic.as_ref() {
         Some(d) => d,
-        None => {
-            return ResponseJson(ApiResponse::err(
-                "diagnostics not enabled".to_string(),
-            ))
-        }
+        None => return ResponseJson(ApiResponse::err("diagnostics not enabled".to_string())),
     };
 
     let run = diagnostic.run_diagnostic().await;
     match run {
-        Ok(run_data) => ResponseJson(ApiResponse::ok(
-            serde_json::to_value(&run_data).unwrap(),
-        )),
+        Ok(run_data) => ResponseJson(ApiResponse::ok(serde_json::to_value(&run_data).unwrap())),
         Err(e) => ResponseJson(ApiResponse::err(e.to_string())),
     }
 }
@@ -897,11 +953,7 @@ pub async fn get_diagnostics_hotspots(
 ) -> ResponseJson<ApiResponse<Value>> {
     let diagnostic = match state.diagnostic.as_ref() {
         Some(d) => d,
-        None => {
-            return ResponseJson(ApiResponse::err(
-                "diagnostics not enabled".to_string(),
-            ))
-        }
+        None => return ResponseJson(ApiResponse::err("diagnostics not enabled".to_string())),
     };
 
     let limit = params
@@ -912,11 +964,11 @@ pub async fn get_diagnostics_hotspots(
     let result: diagnostic_engine::ToolResult<Vec<diagnostic_engine::Finding>> =
         diagnostic.get_hotspots(limit);
     match result.data {
-        Some(data) => ResponseJson(ApiResponse::ok(
-            serde_json::to_value(&data).unwrap(),
-        )),
+        Some(data) => ResponseJson(ApiResponse::ok(serde_json::to_value(&data).unwrap())),
         None => ResponseJson(ApiResponse::err(
-            result.error.unwrap_or_else(|| "no hotspots data".to_string()),
+            result
+                .error
+                .unwrap_or_else(|| "no hotspots data".to_string()),
         )),
     }
 }
@@ -928,29 +980,23 @@ pub async fn get_diagnostics_investigation(
 ) -> ResponseJson<ApiResponse<Value>> {
     let diagnostic = match state.diagnostic.as_ref() {
         Some(d) => d,
-        None => {
-            return ResponseJson(ApiResponse::err(
-                "diagnostics not enabled".to_string(),
-            ))
-        }
+        None => return ResponseJson(ApiResponse::err("diagnostics not enabled".to_string())),
     };
 
     let uuid = match Uuid::parse_str(&finding_id) {
         Ok(u) => u,
-        Err(_) => {
-            return ResponseJson(ApiResponse::err("invalid finding_id".to_string()))
-        }
+        Err(_) => return ResponseJson(ApiResponse::err("invalid finding_id".to_string())),
     };
 
     let finding_id = diagnostic_engine::FindingId(uuid);
     let result: diagnostic_engine::ToolResult<diagnostic_engine::InvestigationPackage> =
         diagnostic.get_investigation_context(finding_id);
     match result.data {
-        Some(data) => ResponseJson(ApiResponse::ok(
-            serde_json::to_value(&data).unwrap(),
-        )),
+        Some(data) => ResponseJson(ApiResponse::ok(serde_json::to_value(&data).unwrap())),
         None => ResponseJson(ApiResponse::err(
-            result.error.unwrap_or_else(|| "no investigation data".to_string()),
+            result
+                .error
+                .unwrap_or_else(|| "no investigation data".to_string()),
         )),
     }
 }

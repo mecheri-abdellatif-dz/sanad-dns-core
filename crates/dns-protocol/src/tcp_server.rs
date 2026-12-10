@@ -1,19 +1,21 @@
 //! TCP DNS Server Implementation
 
+use anyhow::{Context, Result};
+use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-use anyhow::{Context, Result};
-use tokio::net::{TcpListener, TcpStream};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
-use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
 
-use crate::{build_error_response, DnsProtocol, DnsRequest, DnsResponse, DnsServer, RequestHandler};
 use crate::codec::DnsTcpCodec;
 use crate::dns_message::{is_valid_query, parse_message, serialize_message};
+use crate::{
+    build_error_response, DnsProtocol, DnsRequest, DnsResponse, DnsServer, RequestHandler,
+};
 
 /// TCP Server configuration
 #[derive(Debug, Clone)]
@@ -44,14 +46,15 @@ impl TcpServer {
             worker_handles: Vec::new(),
         }
     }
-    
+
     pub async fn bind(&mut self) -> Result<()> {
-        let listener = TcpListener::bind(self.config.bind_addr).await
+        let listener = TcpListener::bind(self.config.bind_addr)
+            .await
             .context("Failed to bind TCP listener")?;
-        
+
         let local_addr = listener.local_addr()?;
         info!("TCP DNS server listening on {}", local_addr);
-        
+
         self.listener = Some(listener);
         Ok(())
     }
@@ -60,14 +63,13 @@ impl TcpServer {
 #[async_trait::async_trait]
 impl DnsServer for TcpServer {
     async fn start(&mut self) -> Result<()> {
-        let listener = self.listener.take()
-            .context("Server not bound")?;
-        
+        let listener = self.listener.take().context("Server not bound")?;
+
         let handler = self.handler.clone();
         let config = self.config.clone();
         let (shutdown_tx, mut shutdown_rx) = tokio::sync::oneshot::channel();
         self.shutdown_tx = Some(shutdown_tx);
-        
+
         let handle = tokio::spawn(async move {
             loop {
                 tokio::select! {
@@ -80,10 +82,10 @@ impl DnsServer for TcpServer {
                             Ok((stream, client_addr)) => {
                                 // Check connection limit
                                 // In production, use a semaphore
-                                
+
                                 let handler = handler.clone();
                                 let config = config.clone();
-                                
+
                                 tokio::spawn(async move {
                                     if let Err(e) = handle_connection(stream, client_addr, handler, config).await {
                                         warn!("TCP connection error from {}: {}", client_addr, e);
@@ -98,30 +100,31 @@ impl DnsServer for TcpServer {
                 }
             }
         });
-        
+
         self.worker_handles.push(handle);
         Ok(())
     }
-    
+
     async fn stop(&mut self) -> Result<()> {
         if let Some(tx) = self.shutdown_tx.take() {
             let _ = tx.send(());
         }
-        
+
         for handle in self.worker_handles.drain(..) {
             handle.await?;
         }
-        
+
         info!("TCP server stopped");
         Ok(())
     }
-    
+
     fn local_addr(&self) -> SocketAddr {
-        self.listener.as_ref()
+        self.listener
+            .as_ref()
             .map(|l| l.local_addr().unwrap())
             .unwrap_or(self.config.bind_addr)
     }
-    
+
     fn protocol(&self) -> DnsProtocol {
         DnsProtocol::Tcp
     }
@@ -137,10 +140,10 @@ async fn handle_connection(
     if let Some(keepalive) = config.keepalive {
         let _ = stream.set_nodelay(true);
     }
-    
+
     let mut buf = vec![0u8; config.max_packet_size];
     let mut codec = DnsTcpCodec;
-    
+
     loop {
         // Read length prefix
         let mut len_buf = [0u8; 2];
@@ -156,30 +159,32 @@ async fn handle_connection(
                 return Err(anyhow::anyhow!("Read timeout"));
             }
         }
-        
+
         let msg_len = u16::from_be_bytes(len_buf) as usize;
         if msg_len > config.max_packet_size {
             return Err(anyhow::anyhow!("Message too large: {}", msg_len));
         }
-        
+
         // Read message
         buf.resize(msg_len, 0);
-        tokio::time::timeout(config.request_timeout, stream.read_exact(&mut buf)).await
+        tokio::time::timeout(config.request_timeout, stream.read_exact(&mut buf))
+            .await
             .context("Read timeout")??;
-        
+
         // The two-byte length prefix was already consumed above.
         let request_msg = match parse_message(&buf) {
             Ok(msg) => msg,
             Err(e) => {
                 warn!("Failed to parse DNS query from {}: {}", client_addr, e);
                 let error_resp = build_error_response(
-                    &Message::new(0, MessageType::Response, OpCode::Query), ResponseCode::FormErr
+                    &Message::new(0, MessageType::Response, OpCode::Query),
+                    ResponseCode::FormErr,
                 );
                 send_response(&mut stream, &error_resp).await?;
                 continue;
             }
         };
-        
+
         // Validate query
         if !is_valid_query(&request_msg) {
             warn!("Invalid DNS query from {}", client_addr);
@@ -187,7 +192,7 @@ async fn handle_connection(
             send_response(&mut stream, &error_resp).await?;
             continue;
         }
-        
+
         // Create request context
         let request = DnsRequest {
             message: request_msg,
@@ -197,10 +202,10 @@ async fn handle_connection(
             tls_verified: false,
             ecs: None,
         };
-        
+
         // Handle request
         let response = handler.handle(request).await;
-        
+
         // Send response
         send_response(&mut stream, &response.message).await?;
     }
@@ -209,11 +214,11 @@ async fn handle_connection(
 async fn send_response(stream: &mut TcpStream, response: &Message) -> Result<()> {
     let data = serialize_message(response)?;
     let len = (data.len() as u16).to_be_bytes();
-    
+
     stream.write_all(&len).await?;
     stream.write_all(&data).await?;
     stream.flush().await?;
-    
+
     Ok(())
 }
 
@@ -229,7 +234,7 @@ impl Drop for TcpServer {
 mod tests {
     use super::*;
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-    
+
     #[test]
     fn test_tcp_server_config() {
         let config = TcpServerConfig {
@@ -239,7 +244,7 @@ mod tests {
             request_timeout: Duration::from_secs(10),
             keepalive: Some(Duration::from_secs(30)),
         };
-        
+
         assert_eq!(config.bind_addr.port(), 53);
         assert_eq!(config.max_connections, 1000);
     }

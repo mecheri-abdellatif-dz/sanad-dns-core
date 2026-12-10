@@ -46,10 +46,7 @@ impl FilterSnapshot {
     /// positives only add exact verification work and never change the result.
     pub fn is_blocked(&self, domain: &str) -> bool {
         let matches = self.matching_rules(domain);
-        !matches.is_empty()
-            && !matches
-                .iter()
-                .any(|&index| self.rules[index].allows())
+        !matches.is_empty() && !matches.iter().any(|&index| self.rules[index].allows())
     }
 
     pub fn matching_rules(&self, domain: &str) -> Vec<usize> {
@@ -106,7 +103,8 @@ impl FilterSnapshot {
     }
 
     pub fn from_bytes(bytes: &[u8], rules: Arc<Vec<FilterRule>>) -> Result<Self> {
-        let data: SnapshotData = bincode::deserialize(bytes).context("failed to decode snapshot")?;
+        let data: SnapshotData =
+            bincode::deserialize(bytes).context("failed to decode snapshot")?;
         if data.version != FORMAT_VERSION {
             anyhow::bail!("unsupported snapshot version {}", data.version);
         }
@@ -229,11 +227,8 @@ mod tests {
     #[test]
     fn subdomain_prefilter_has_no_false_negatives() {
         let parser = AdGuardParser;
-        let snapshot = FilterSnapshot::new(
-            vec![parser.parse("||example.com^").unwrap()],
-            1,
-        )
-        .unwrap();
+        let snapshot =
+            FilterSnapshot::new(vec![parser.parse("||example.com^").unwrap()], 1).unwrap();
         assert!(snapshot.is_blocked("EXAMPLE.COM."));
         assert!(snapshot.is_blocked("a.b.example.com"));
         assert!(!snapshot.is_blocked("badexample.com"));

@@ -208,7 +208,7 @@ fn split_options(line: &str) -> Result<(&str, RuleOptions), ParserError> {
         (ch == '$'
             && regex_end.is_none_or(|end| index > end)
             && (index == 0 || line.as_bytes()[index - 1] != b'\\'))
-        .then_some(index)
+            .then_some(index)
     });
     let Some(index) = separator else {
         return Ok((line, RuleOptions::default()));
@@ -272,14 +272,20 @@ mod tests {
             RuleType::Wildcard
         );
         assert_eq!(
-            PARSER.parse("/ads[0-9]+\\.example\\.com/").unwrap().rule_type,
+            PARSER
+                .parse("/ads[0-9]+\\.example\\.com/")
+                .unwrap()
+                .rule_type,
             RuleType::Regex
         );
     }
 
     #[test]
     fn normalizes_idna_and_rejects_invalid_names() {
-        assert_eq!(normalize_domain("BÜCHER.Example.").unwrap(), "xn--bcher-kva.example");
+        assert_eq!(
+            normalize_domain("BÜCHER.Example.").unwrap(),
+            "xn--bcher-kva.example"
+        );
         assert!(PARSER.parse("||bad..example^").is_err());
         assert!(PARSER.parse("||has space.example^").is_err());
     }

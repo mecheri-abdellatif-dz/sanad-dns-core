@@ -1,11 +1,11 @@
 //! Policy Evaluator
 
-use std::sync::Arc;
 use anyhow::Result;
-use tracing::debug;
 use hickory_proto::op::Message;
+use std::sync::Arc;
+use tracing::debug;
 
-use crate::policy::{ClientPolicy, PolicyResult, PolicyAction};
+use crate::policy::{ClientPolicy, PolicyAction, PolicyResult};
 
 /// Policy Evaluator
 pub struct PolicyEvaluator;
@@ -14,13 +14,9 @@ impl PolicyEvaluator {
     pub fn new() -> Self {
         Self
     }
-    
+
     /// Evaluate a query against client policy
-    pub fn evaluate(
-        &self,
-        query: &Message,
-        policy: &ClientPolicy,
-    ) -> PolicyResult {
+    pub fn evaluate(&self, query: &Message, policy: &ClientPolicy) -> PolicyResult {
         // Check schedule
         if !policy.check_schedule(chrono::Local::now().fixed_offset()) {
             return PolicyResult {
@@ -29,7 +25,7 @@ impl PolicyEvaluator {
                 matched_rule: Some("schedule".to_string()),
             };
         }
-        
+
         // Check filtering disabled
         if !policy.filtering {
             return PolicyResult {
@@ -38,12 +34,12 @@ impl PolicyEvaluator {
                 matched_rule: None,
             };
         }
-        
+
         // Check each question
         for question in &query.queries {
             let domain = question.name().to_string();
             let qtype = question.query_type();
-            
+
             // Check allowed domains
             if policy.is_domain_allowed(&domain) {
                 return PolicyResult {
@@ -52,7 +48,7 @@ impl PolicyEvaluator {
                     matched_rule: Some("allowlist".to_string()),
                 };
             }
-            
+
             // Check blocked domains
             if !policy.is_domain_allowed(&domain) {
                 return PolicyResult {
@@ -61,12 +57,12 @@ impl PolicyEvaluator {
                     matched_rule: Some("blocklist".to_string()),
                 };
             }
-            
+
             // Check parental control
             if policy.parental_control {
                 // Would check category database here
             }
-            
+
             // Check safe search
             if policy.safe_search && self.is_search_engine(&domain) {
                 return PolicyResult {
@@ -76,23 +72,29 @@ impl PolicyEvaluator {
                 };
             }
         }
-        
+
         PolicyResult {
             action: PolicyAction::Continue,
             reason: "No policy match".to_string(),
             matched_rule: None,
         }
     }
-    
+
     /// Check if domain is a search engine
     fn is_search_engine(&self, domain: &str) -> bool {
         let search_engines = [
-            "google.", "bing.", "duckduckgo.", "yandex.", "yahoo.", "baidu.", "searx.",
+            "google.",
+            "bing.",
+            "duckduckgo.",
+            "yandex.",
+            "yahoo.",
+            "baidu.",
+            "searx.",
         ];
-        
+
         search_engines.iter().any(|se| domain.contains(se))
     }
-    
+
     /// Get safe search domain for a search engine
     fn get_safe_search_domain(&self, domain: &str) -> String {
         if domain.contains("google.") {
@@ -107,13 +109,9 @@ impl PolicyEvaluator {
             domain.to_string()
         }
     }
-    
+
     /// Evaluate response for post-resolution filtering
-    pub fn evaluate_response(
-        &self,
-        response: &Message,
-        policy: &ClientPolicy,
-    ) -> PolicyResult {
+    pub fn evaluate_response(&self, response: &Message, policy: &ClientPolicy) -> PolicyResult {
         // Check CNAME targets
         for answer in &response.answers {
             if let hickory_proto::rr::RData::CNAME(cname) = &answer.data {
@@ -127,7 +125,7 @@ impl PolicyEvaluator {
                 }
             }
         }
-        
+
         PolicyResult {
             action: PolicyAction::Continue,
             reason: "Response allowed".to_string(),
@@ -146,9 +144,9 @@ impl Default for PolicyEvaluator {
 mod tests {
     use super::*;
     use hickory_proto::op::Message;
-    use hickory_proto::rr::{Name, RecordType, RecordClass};
+    use hickory_proto::rr::{Name, RecordClass, RecordType};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-    
+
     fn create_test_query(domain: &str) -> Message {
         let mut msg = Message::new();
         msg.add_query(hickory_proto::op::Query::query(
@@ -157,35 +155,35 @@ mod tests {
         ));
         msg
     }
-    
+
     #[test]
     fn test_evaluate_allow() {
         let evaluator = PolicyEvaluator::new();
         let mut policy = ClientPolicy::default();
         policy.allowed_domains.push("example.com".to_string());
-        
+
         let query = create_test_query("example.com");
-        
+
         let result = evaluator.evaluate(&query, &policy);
         assert_eq!(result.action, PolicyAction::Allow);
     }
-    
+
     #[test]
     fn test_evaluate_block() {
         let evaluator = PolicyEvaluator::new();
         let mut policy = ClientPolicy::default();
         policy.blocked_domains.push("bad.com".to_string());
-        
+
         let query = create_test_query("bad.com");
-        
+
         let result = evaluator.evaluate(&query, &policy);
         assert_eq!(result.action, PolicyAction::Block);
     }
-    
+
     #[test]
     fn test_is_search_engine() {
         let evaluator = PolicyEvaluator::new();
-        
+
         assert!(evaluator.is_search_engine("www.google.com"));
         assert!(evaluator.is_search_engine("bing.com"));
         assert!(evaluator.is_search_engine("duckduckgo.com"));

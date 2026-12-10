@@ -1,15 +1,15 @@
 //! Query Logger Implementation
 
+use anyhow::{Context, Result};
+use chrono::{DateTime, Utc};
 use std::sync::Arc;
 use std::time::Duration;
-use anyhow::{Context, Result};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
-use chrono::{DateTime, Utc};
 
-use crate::storage::QueryLogStorage;
 use crate::query::{QueryLogEntry, QueryLogParams};
+use crate::storage::QueryLogStorage;
 use crate::QueryLogStats;
 use config_engine::QueryLogConfig;
 
@@ -36,7 +36,7 @@ impl QueryLogger {
         let storage = Arc::new(QueryLogStorage::new(config.clone()).await?);
         let (tx, rx) = mpsc::unbounded_channel();
         let stats = Arc::new(QueryLogStatsInner::default());
-        
+
         let logger = Arc::new(Self {
             config,
             storage: storage.clone(),
@@ -44,15 +44,15 @@ impl QueryLogger {
             worker_handle: None,
             stats: stats.clone(),
         });
-        
+
         // Start background worker
         let worker_handle = Self::start_worker(storage, rx, stats);
         // Note: In real implementation, store worker_handle
-        
+
         info!("Query logger initialized");
         Ok(logger)
     }
-    
+
     fn start_worker(
         storage: Arc<QueryLogStorage>,
         mut rx: mpsc::UnboundedReceiver<QueryLogEntry>,
@@ -61,7 +61,7 @@ impl QueryLogger {
         tokio::spawn(async move {
             let mut batch = Vec::new();
             let mut flush_interval = tokio::time::interval(Duration::from_secs(5));
-            
+
             loop {
                 tokio::select! {
                     _ = flush_interval.tick() => {
@@ -88,49 +88,66 @@ impl QueryLogger {
                     }
                 }
             }
-            
+
             // Flush remaining
             if !batch.is_empty() {
                 let _ = storage.write_batch(&batch).await;
             }
         })
     }
-    
+
     /// Log a query entry
     pub async fn log(&self, entry: &QueryLogEntry) -> Result<()> {
         if !self.config.enabled {
             return Ok(());
         }
-        
+
         // Update stats
-        self.stats.total_queries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.stats
+            .total_queries
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if entry.blocked {
-            self.stats.blocked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.stats
+                .blocked
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         } else if entry.from_cache {
-            self.stats.cached.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.stats
+                .cached
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         } else {
-            self.stats.allowed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.stats
+                .allowed
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
-        
+
         // Send to worker
         if let Err(e) = self.tx.send(entry.clone()) {
             warn!("Failed to queue query log entry: {}", e);
         }
-        
+
         Ok(())
     }
-    
+
     /// Query logs with filters
     pub async fn query(&self, params: QueryLogParams) -> Result<Vec<QueryLogEntry>> {
         self.storage.query(params).await
     }
-    
+
     /// Get statistics
     pub async fn stats(&self) -> QueryLogStats {
         QueryLogStats {
-            total_queries: self.stats.total_queries.load(std::sync::atomic::Ordering::Relaxed),
-            blocked: self.stats.blocked.load(std::sync::atomic::Ordering::Relaxed),
-            allowed: self.stats.allowed.load(std::sync::atomic::Ordering::Relaxed),
+            total_queries: self
+                .stats
+                .total_queries
+                .load(std::sync::atomic::Ordering::Relaxed),
+            blocked: self
+                .stats
+                .blocked
+                .load(std::sync::atomic::Ordering::Relaxed),
+            allowed: self
+                .stats
+                .allowed
+                .load(std::sync::atomic::Ordering::Relaxed),
             cached: self.stats.cached.load(std::sync::atomic::Ordering::Relaxed),
             errors: self.stats.errors.load(std::sync::atomic::Ordering::Relaxed),
             unique_domains: 0, // Would compute from storage
@@ -140,12 +157,12 @@ impl QueryLogger {
             top_clients: Vec::new(),
         }
     }
-    
+
     /// Export as CSV
     pub async fn export_csv(&self, params: QueryLogParams) -> Result<String> {
         self.storage.export_csv(params).await
     }
-    
+
     /// Reload configuration
     pub async fn reload(&self, config: QueryLogConfig) -> Result<()> {
         // In real implementation, would reload storage
@@ -156,11 +173,18 @@ impl QueryLogger {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_stats_inner() {
         let stats = QueryLogStatsInner::default();
-        stats.total_queries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(stats.total_queries.load(std::sync::atomic::Ordering::Relaxed), 1);
+        stats
+            .total_queries
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(
+            stats
+                .total_queries
+                .load(std::sync::atomic::Ordering::Relaxed),
+            1
+        );
     }
 }

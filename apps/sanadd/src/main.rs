@@ -2,18 +2,21 @@
 //!
 //! Main entry point for the SANAD-DNS server.
 
+use anyhow::{Context, Result};
+use clap::Parser;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-use anyhow::{Context, Result};
-use clap::Parser;
 use tokio::signal;
-use tracing::{info, warn, error};
+use tracing::{error, info, warn};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use config_engine::{ConfigLoader, ConfigValidator, ConfigWatcher, SanadConfig};
 use dns_engine::SanadDnsEngine;
-use dns_protocol::{DnsServerManager, DnsProtocol, UdpServer, UdpServerConfig, TcpServer, TcpServerConfig, DohServer, DohServerConfig, DotServer, DotServerConfig, DoqServer, DoqServerConfig};
+use dns_protocol::{
+    DnsProtocol, DnsServerManager, DohServer, DohServerConfig, DoqServer, DoqServerConfig,
+    DotServer, DotServerConfig, TcpServer, TcpServerConfig, UdpServer, UdpServerConfig,
+};
 use management_api::{start_server as start_mgmt_api, ApiState};
 
 #[derive(Parser, Debug)]
@@ -22,19 +25,19 @@ struct Args {
     /// Configuration file path
     #[arg(short, long, default_value = "/etc/sanad-dns/sanad.yaml")]
     config: String,
-    
+
     /// Run in foreground (don't daemonize)
     #[arg(short, long)]
     foreground: bool,
-    
+
     /// Validate configuration and exit
     #[arg(long)]
     validate: bool,
-    
+
     /// Print configuration and exit
     #[arg(long)]
     print_config: bool,
-    
+
     /// Log level
     #[arg(short, long, default_value = "info")]
     log_level: String,
@@ -43,30 +46,30 @@ struct Args {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
-    
+
     // Initialize logging
     init_logging(&args.log_level)?;
-    
+
     info!("Starting SANAD-DNS v{}", env!("CARGO_PKG_VERSION"));
-    
+
     // Load configuration
     let config = load_config(&args.config).await?;
-    
+
     if args.validate {
         validate_config(&config)?;
         info!("Configuration is valid");
         return Ok(());
     }
-    
+
     if args.print_config {
         print_config(&config);
         return Ok(());
     }
-    
+
     // Create DNS engine
     let engine = Arc::new(SanadDnsEngine::new(config.clone()).await?);
     info!("DNS engine initialized");
-    
+
     // Create API state
     let api_state = ApiState {
         config: Arc::new(tokio::sync::RwLock::new(config.clone())),
@@ -77,10 +80,10 @@ async fn main() -> Result<()> {
         query_logger: engine.query_logger(),
         diagnostic: None,
     };
-    
+
     // Start servers
     let mut server_manager = DnsServerManager::new();
-    
+
     // UDP Server
     let udp_config = UdpServerConfig {
         bind_addr: format!("{}:{}", config.dns.listen_address, config.dns.port).parse()?,
@@ -90,7 +93,7 @@ async fn main() -> Result<()> {
     };
     let udp_handler = engine.clone() as Arc<dyn dns_protocol::RequestHandler>;
     server_manager.add_server(Box::new(UdpServer::new(udp_config, udp_handler)));
-    
+
     // TCP Server
     let tcp_config = TcpServerConfig {
         bind_addr: format!("{}:{}", config.dns.listen_address, config.dns.port).parse()?,
@@ -101,7 +104,7 @@ async fn main() -> Result<()> {
     };
     let tcp_handler = engine.clone() as Arc<dyn dns_protocol::RequestHandler>;
     server_manager.add_server(Box::new(TcpServer::new(tcp_config, tcp_handler)));
-    
+
     // DoH Server (if enabled)
     if config.dns.enable_doh {
         let doh_config = DohServerConfig {
@@ -115,21 +118,21 @@ async fn main() -> Result<()> {
         let doh_handler = engine.clone() as Arc<dyn dns_protocol::RequestHandler>;
         server_manager.add_server(Box::new(DohServer::new(doh_config, doh_handler)));
     }
-    
+
     // DoT Server (if enabled)
     if config.dns.enable_dot {
         // Would load TLS config
     }
-    
+
     // DoQ Server (if enabled)
     if config.dns.enable_doq {
         // Would load TLS config
     }
-    
+
     // Start DNS servers
     server_manager.start_all().await?;
     info!("DNS servers started");
-    
+
     // Start management API
     if config.http.enabled {
         let mgmt_config = config.http.clone();
@@ -139,25 +142,29 @@ async fn main() -> Result<()> {
                 error!("Management API error: {}", e);
             }
         });
-        info!("Management API started on {}:{}", config.http.listen_address, config.http.port);
+        info!(
+            "Management API started on {}:{}",
+            config.http.listen_address, config.http.port
+        );
     }
-    
+
     // Start config watcher
-    let config_watcher = ConfigWatcher::new(&args.config)
-        .with_debounce(500);
+    let config_watcher = ConfigWatcher::new(&args.config).with_debounce(500);
     let engine_clone = engine.clone();
     tokio::spawn(async move {
         if let Err(e) = config_watcher.watch().await {
             error!("Config watcher error: {}", e);
         }
     });
-    
+
     // Handle shutdown signals
     let shutdown = async {
-        signal::ctrl_c().await.expect("Failed to install Ctrl+C handler");
+        signal::ctrl_c()
+            .await
+            .expect("Failed to install Ctrl+C handler");
         info!("Shutdown signal received");
     };
-    
+
     #[cfg(unix)]
     let shutdown = async {
         let mut terminate = signal::unix::signal(signal::unix::SignalKind::terminate())
@@ -168,14 +175,14 @@ async fn main() -> Result<()> {
         }
         info!("Shutdown signal received");
     };
-    
+
     shutdown.await;
-    
+
     // Graceful shutdown
     info!("Shutting down...");
     server_manager.stop_all().await?;
     info!("SANAD-DNS stopped");
-    
+
     Ok(())
 }
 
@@ -188,25 +195,28 @@ fn init_logging(level: &str) -> Result<()> {
         "error" => "error",
         _ => "info",
     };
-    
+
     tracing_subscriber::registry()
         .with(tracing_subscriber::EnvFilter::new(filter))
         .with(tracing_subscriber::fmt::layer())
         .init();
-    
+
     Ok(())
 }
 
 async fn load_config(path: &str) -> Result<SanadConfig> {
     let loader = ConfigLoader::new();
-    let config = loader.load(path).await
+    let config = loader
+        .load(path)
+        .await
         .context(format!("Failed to load config from {}", path))?;
-    
+
     // Validate
     let validator = ConfigValidator::new();
-    validator.validate(&config)
+    validator
+        .validate(&config)
         .context("Configuration validation failed")?;
-    
+
     Ok(config)
 }
 

@@ -1,10 +1,10 @@
 //! DNSSEC Validation Implementation
 
 use anyhow::{Context, Result};
-use hickory_proto::op::{Message, ResponseCode};
-use hickory_proto::rr::{Record, RecordType, RData};
-use hickory_proto::dnssec::SupportedAlgorithms;
 use hickory_proto::dnssec::rdata::DNSSECRData;
+use hickory_proto::dnssec::SupportedAlgorithms;
+use hickory_proto::op::{Message, ResponseCode};
+use hickory_proto::rr::{RData, Record, RecordType};
 use tracing::debug;
 
 use crate::resolver::{DnssecConfig, TrustAnchor};
@@ -44,16 +44,32 @@ impl DnssecValidator {
         }
 
         // Check if response has DNSSEC records
-        let has_dnssec = response.answers.iter().any(|r| 
-            matches!(r.record_type(), RecordType::RRSIG | RecordType::DNSKEY | RecordType::DS | RecordType::NSEC | RecordType::NSEC3)
-        ) || response.authorities.iter().any(|r|
-            matches!(r.record_type(), RecordType::RRSIG | RecordType::DNSKEY | RecordType::DS | RecordType::NSEC | RecordType::NSEC3)
-        );
+        let has_dnssec = response.answers.iter().any(|r| {
+            matches!(
+                r.record_type(),
+                RecordType::RRSIG
+                    | RecordType::DNSKEY
+                    | RecordType::DS
+                    | RecordType::NSEC
+                    | RecordType::NSEC3
+            )
+        }) || response.authorities.iter().any(|r| {
+            matches!(
+                r.record_type(),
+                RecordType::RRSIG
+                    | RecordType::DNSKEY
+                    | RecordType::DS
+                    | RecordType::NSEC
+                    | RecordType::NSEC3
+            )
+        });
 
         if !has_dnssec {
             // No DNSSEC records - check if we should validate
             if self.config.strict {
-                return Err(anyhow::anyhow!("DNSSEC validation required but no DNSSEC records present"));
+                return Err(anyhow::anyhow!(
+                    "DNSSEC validation required but no DNSSEC records present"
+                ));
             }
             return Ok(());
         }
@@ -73,7 +89,9 @@ impl DnssecValidator {
     fn basic_validation(&self, response: &Message) -> Result<()> {
         // Check for RRSIG on answer records
         for answer in response.answers.iter() {
-            let rrsigs: Vec<&Record> = response.additionals.iter()
+            let rrsigs: Vec<&Record> = response
+                .additionals
+                .iter()
                 .filter(|r| r.record_type() == RecordType::RRSIG)
                 .filter(|r| {
                     if let RData::DNSSEC(DNSSECRData::RRSIG(rrsig)) = &r.data {
@@ -93,8 +111,10 @@ impl DnssecValidator {
         }
 
         // Validate NSEC/NSEC3 for negative responses
-        if response.metadata.response_code == ResponseCode::NXDomain ||
-           (response.metadata.response_code == ResponseCode::NoError && response.answers.is_empty()) {
+        if response.metadata.response_code == ResponseCode::NXDomain
+            || (response.metadata.response_code == ResponseCode::NoError
+                && response.answers.is_empty())
+        {
             self.validate_negative_proof(response)?;
         }
 
@@ -103,15 +123,19 @@ impl DnssecValidator {
 
     /// Validate negative proof (NSEC/NSEC3)
     fn validate_negative_proof(&self, response: &Message) -> Result<()> {
-        let has_nsec = response.authorities.iter().any(|r| 
-            matches!(r.record_type(), RecordType::NSEC)
-        );
-        let has_nsec3 = response.authorities.iter().any(|r| 
-            matches!(r.record_type(), RecordType::NSEC3)
-        );
+        let has_nsec = response
+            .authorities
+            .iter()
+            .any(|r| matches!(r.record_type(), RecordType::NSEC));
+        let has_nsec3 = response
+            .authorities
+            .iter()
+            .any(|r| matches!(r.record_type(), RecordType::NSEC3));
 
         if !has_nsec && !has_nsec3 && self.config.strict {
-            return Err(anyhow::anyhow!("Negative response missing NSEC/NSEC3 proof in strict mode"));
+            return Err(anyhow::anyhow!(
+                "Negative response missing NSEC/NSEC3 proof in strict mode"
+            ));
         }
 
         Ok(())
@@ -129,11 +153,7 @@ impl DnssecValidator {
 }
 
 /// Validate a single record with its RRSIG
-pub fn validate_record_rrsig(
-    _record: &Record,
-    _rrsig: &Record,
-    _dnskey: &Record,
-) -> Result<bool> {
+pub fn validate_record_rrsig(_record: &Record, _rrsig: &Record, _dnskey: &Record) -> Result<bool> {
     // This would use hickory-proto's crypto verification
     // For now, return Ok(true) as placeholder
     Ok(true)
@@ -141,7 +161,9 @@ pub fn validate_record_rrsig(
 
 /// Extract DNSKEY records from message
 pub fn extract_dnskeys(message: &Message) -> Vec<Record> {
-    message.answers.iter()
+    message
+        .answers
+        .iter()
         .chain(message.authorities.iter())
         .chain(message.additionals.iter())
         .filter(|r| r.record_type() == RecordType::DNSKEY)
@@ -151,7 +173,9 @@ pub fn extract_dnskeys(message: &Message) -> Vec<Record> {
 
 /// Extract RRSIG records from message
 pub fn extract_rrsigs(message: &Message) -> Vec<Record> {
-    message.answers.iter()
+    message
+        .answers
+        .iter()
         .chain(message.authorities.iter())
         .chain(message.additionals.iter())
         .filter(|r| r.record_type() == RecordType::RRSIG)
@@ -161,7 +185,9 @@ pub fn extract_rrsigs(message: &Message) -> Vec<Record> {
 
 /// Extract DS records from message
 pub fn extract_ds(message: &Message) -> Vec<Record> {
-    message.answers.iter()
+    message
+        .answers
+        .iter()
         .chain(message.authorities.iter())
         .chain(message.additionals.iter())
         .filter(|r| r.record_type() == RecordType::DS)

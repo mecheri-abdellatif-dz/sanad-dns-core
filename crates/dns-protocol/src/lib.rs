@@ -3,25 +3,25 @@
 //! Implements DNS over UDP, TCP, DoH (HTTPS), DoT (TLS), and DoQ (QUIC).
 //! Provides unified interface for all DNS transport protocols.
 
-pub mod dns_message;
-pub mod udp_server;
-pub mod tcp_server;
-pub mod doh_server;
-pub mod dot_server;
-pub mod doq_server;
-pub mod upstream;
 pub mod codec;
+pub mod dns_message;
+pub mod doh_server;
+pub mod doq_server;
+pub mod dot_server;
+pub mod tcp_server;
+pub mod udp_server;
+pub mod upstream;
 
-pub use udp_server::{UdpServer, UdpServerConfig};
-pub use tcp_server::{TcpServer, TcpServerConfig};
 pub use doh_server::{DohServer, DohServerConfig};
-pub use dot_server::{DotServer, DotServerConfig};
 pub use doq_server::{DoqServer, DoqServerConfig};
+pub use dot_server::{DotServer, DotServerConfig};
+pub use tcp_server::{TcpServer, TcpServerConfig};
+pub use udp_server::{UdpServer, UdpServerConfig};
 
-use std::sync::Arc;
 use anyhow::Result;
-use hickory_proto::rr::Record;
 use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
+use hickory_proto::rr::Record;
+use std::sync::Arc;
 
 use crate::upstream::{UpstreamClient, UpstreamConfig};
 
@@ -68,13 +68,13 @@ pub trait RequestHandler: Send + Sync {
 pub trait DnsServer: Send + Sync {
     /// Start the server
     async fn start(&mut self) -> Result<()>;
-    
+
     /// Stop the server
     async fn stop(&mut self) -> Result<()>;
-    
+
     /// Get the local address the server is bound to
     fn local_addr(&self) -> std::net::SocketAddr;
-    
+
     /// Get the protocol type
     fn protocol(&self) -> DnsProtocol;
 }
@@ -92,7 +92,7 @@ impl ServerHandle {
     pub async fn wait(self) -> Result<()> {
         self.join_handle.await?
     }
-    
+
     /// Gracefully shutdown the server
     pub async fn shutdown(mut self) -> Result<()> {
         if let Some(tx) = self.shutdown_tx.take() {
@@ -115,27 +115,27 @@ impl DnsServerManager {
             handles: Vec::new(),
         }
     }
-    
+
     /// Add a DNS server
     pub fn add_server(&mut self, server: Box<dyn DnsServer>) {
         self.servers.push(server);
     }
-    
+
     /// Start all servers
     pub async fn start_all(&mut self) -> Result<()> {
         for mut server in self.servers.drain(..) {
             let protocol = server.protocol();
             let local_addr = server.local_addr();
-            
+
             let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel();
-            
+
             let handle = tokio::spawn(async move {
                 tokio::select! {
                     result = server.start() => result,
                     _ = shutdown_rx => Ok(()),
                 }
             });
-            
+
             self.handles.push(ServerHandle {
                 protocol,
                 local_addr,
@@ -145,7 +145,7 @@ impl DnsServerManager {
         }
         Ok(())
     }
-    
+
     /// Stop all servers
     pub async fn stop_all(&mut self) -> Result<()> {
         for handle in self.handles.drain(..) {
@@ -153,7 +153,7 @@ impl DnsServerManager {
         }
         Ok(())
     }
-    
+
     /// Get running server handles
     pub fn handles(&self) -> &[ServerHandle] {
         &self.handles
@@ -173,23 +173,27 @@ pub fn build_response(
     rcode: ResponseCode,
     ttl: u32,
 ) -> Message {
-    let mut response = Message::new(request.metadata.id, MessageType::Response, request.metadata.op_code);
+    let mut response = Message::new(
+        request.metadata.id,
+        MessageType::Response,
+        request.metadata.op_code,
+    );
     response.metadata.response_code = rcode;
     response.metadata.recursion_desired = request.metadata.recursion_desired;
     response.metadata.recursion_available = true;
     response.metadata.checking_disabled = request.metadata.checking_disabled;
-    
+
     // Copy questions
     for question in &request.queries {
         response.add_query(question.clone());
     }
-    
+
     // Add answer records with TTL
     for mut record in records {
         record.ttl = ttl;
         response.add_answer(record);
     }
-    
+
     response
 }
 
@@ -203,27 +207,30 @@ mod tests {
     use super::*;
     use hickory_proto::op::{Message, MessageType, OpCode};
     use hickory_proto::rr::{Name, RecordType};
-    
+
     #[test]
     fn test_build_response() {
         let mut request = Message::new(1234, MessageType::Query, OpCode::Query);
         request.metadata.recursion_desired = true;
-        request.add_query(hickory_proto::op::Query::query("example.com".parse().unwrap(), RecordType::A));
-        
+        request.add_query(hickory_proto::op::Query::query(
+            "example.com".parse().unwrap(),
+            RecordType::A,
+        ));
+
         let response = build_response(&request, Vec::new(), ResponseCode::NoError, 3600);
-        
+
         assert_eq!(response.metadata.id, 1234);
         assert_eq!(response.metadata.message_type, MessageType::Response);
         assert_eq!(response.metadata.response_code, ResponseCode::NoError);
         assert!(response.metadata.recursion_available);
     }
-    
+
     #[test]
     fn test_build_error_response() {
         let request = Message::new(5678, MessageType::Query, OpCode::Query);
-        
+
         let response = build_error_response(&request, ResponseCode::ServFail);
-        
+
         assert_eq!(response.metadata.id, 5678);
         assert_eq!(response.metadata.response_code, ResponseCode::ServFail);
     }

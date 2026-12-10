@@ -6,16 +6,16 @@
 //! - EDNS Client Subnet (ECS)
 //! - Response caching integration
 
-pub mod resolver;
 pub mod dnssec;
+pub mod resolver;
 pub mod selection;
 
-use std::sync::Arc;
 use anyhow::Result;
 use hickory_proto::op::Message;
+use std::sync::Arc;
 
-use crate::resolver::{Resolver, ResolverConfig};
 use crate::dnssec::DnssecValidator;
+use crate::resolver::{Resolver, ResolverConfig};
 
 /// Main resolver interface
 pub struct DnsResolver {

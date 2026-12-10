@@ -27,13 +27,14 @@ impl FuseIndex {
         hashes.sort_unstable();
         hashes.dedup();
         let item_count = hashes.len();
-        let filter = if hashes.is_empty() {
-            None
-        } else {
-            Some(BinaryFuse16::try_from(&hashes).map_err(|error| {
-                anyhow::anyhow!("Binary Fuse16 construction failed: {error}")
-            })?)
-        };
+        let filter =
+            if hashes.is_empty() {
+                None
+            } else {
+                Some(BinaryFuse16::try_from(&hashes).map_err(|error| {
+                    anyhow::anyhow!("Binary Fuse16 construction failed: {error}")
+                })?)
+            };
         Ok(Self { filter, item_count })
     }
 

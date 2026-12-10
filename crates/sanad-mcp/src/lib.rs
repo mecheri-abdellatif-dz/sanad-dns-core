@@ -16,8 +16,8 @@
 //! compiles deterministically. Read diagnostics remain available independently of
 //! remediation permissions, and disruptive actions require explicit consent.
 
-pub mod auth;
 pub mod audit;
+pub mod auth;
 pub mod protocol;
 pub mod rate_limit;
 pub mod security;
@@ -33,14 +33,12 @@ use tokio::sync::RwLock;
 use tracing::{debug, error, info, warn};
 use uuid::Uuid;
 
-use dns_engine::SanadDnsEngine;
-use diagnostic_engine::{
-    DiagnosticEngine, SystemStatus, FindingsFilter, FindingId,
-};
 use diagnostic_engine::types::InvestigationPackage;
+use diagnostic_engine::{DiagnosticEngine, FindingId, FindingsFilter, SystemStatus};
+use dns_engine::SanadDnsEngine;
 
-use self::auth::{AuthManager, Session, Permission};
-use self::audit::{AuditLogger, AuditEntry};
+use self::audit::{AuditEntry, AuditLogger};
+use self::auth::{AuthManager, Permission, Session};
 use self::rate_limit::RateLimiter;
 use self::security::SecurityManager;
 use self::tools::ToolRegistry;
@@ -207,7 +205,8 @@ impl SanadMcpServer {
                     let serialized = match serde_json::to_string(&response) {
                         Ok(s) => s,
                         Err(e) => {
-                            let err = error_response(response.id.clone(), &format!("serialize: {e}"));
+                            let err =
+                                error_response(response.id.clone(), &format!("serialize: {e}"));
                             serde_json::to_string(&err).unwrap_or_default()
                         }
                     };
@@ -370,10 +369,14 @@ impl SanadMcpServer {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow!("missing tool name"))?;
         let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
-        let is_write = name.starts_with("write_") || name.starts_with("delete_") || name.starts_with("update_");
+        let is_write = name.starts_with("write_")
+            || name.starts_with("delete_")
+            || name.starts_with("update_");
         let result = self.tools.call_tool(name, arguments, None).await?;
         self.record_request(!result.is_error, is_write).await;
-        Ok(json!({ "content": [{ "type": "text", "text": serde_json::to_string(&result.content).unwrap_or_default() }] }))
+        Ok(
+            json!({ "content": [{ "type": "text", "text": serde_json::to_string(&result.content).unwrap_or_default() }] }),
+        )
     }
 
     // ---- Read tools ------------------------------------------------------
@@ -397,7 +400,10 @@ impl SanadMcpServer {
     }
 
     async fn handle_get_query_log(&self, params: Value) -> Result<Value> {
-        let limit = params.get("limit").and_then(|v| v.as_u64()).map(|v| v as usize);
+        let limit = params
+            .get("limit")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as usize);
         let logger = self.engine.query_logger();
         let params = query_logger::query::QueryLogParams {
             limit,
@@ -424,14 +430,20 @@ impl SanadMcpServer {
     }
 
     async fn handle_run_diagnostics(&self) -> Result<Value> {
-        let diagnostic = self.diagnostic.as_ref().ok_or_else(|| anyhow!("diagnostics not enabled"))?;
+        let diagnostic = self
+            .diagnostic
+            .as_ref()
+            .ok_or_else(|| anyhow!("diagnostics not enabled"))?;
         let run = diagnostic.run_diagnostic().await?;
         self.record_request(true, false).await;
         Ok(serde_json::to_value(run)?)
     }
 
     async fn handle_get_system_status(&self) -> Result<Value> {
-        let diagnostic = self.diagnostic.as_ref().ok_or_else(|| anyhow!("diagnostics not enabled"))?;
+        let diagnostic = self
+            .diagnostic
+            .as_ref()
+            .ok_or_else(|| anyhow!("diagnostics not enabled"))?;
         let status: diagnostic_engine::ToolResult<SystemStatus> = diagnostic.get_status().await;
         let data = Self::tool_data(status)?;
         self.record_request(true, false).await;
@@ -439,7 +451,10 @@ impl SanadMcpServer {
     }
 
     async fn handle_list_findings(&self, params: Value) -> Result<Value> {
-        let diagnostic = self.diagnostic.as_ref().ok_or_else(|| anyhow!("diagnostics not enabled"))?;
+        let diagnostic = self
+            .diagnostic
+            .as_ref()
+            .ok_or_else(|| anyhow!("diagnostics not enabled"))?;
         let params_value = if params.is_null() { json!({}) } else { params };
         let filter: FindingsFilter = serde_json::from_value(params_value)?;
         let findings: diagnostic_engine::ToolResult<Vec<diagnostic_engine::Finding>> =
@@ -450,13 +465,16 @@ impl SanadMcpServer {
     }
 
     async fn handle_get_investigation_context(&self, params: Value) -> Result<Value> {
-        let diagnostic = self.diagnostic.as_ref().ok_or_else(|| anyhow!("diagnostics not enabled"))?;
+        let diagnostic = self
+            .diagnostic
+            .as_ref()
+            .ok_or_else(|| anyhow!("diagnostics not enabled"))?;
         let finding_id_str = params
             .get("finding_id")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow!("missing finding_id"))?;
-        let uuid = Uuid::parse_str(finding_id_str)
-            .map_err(|_| anyhow!("invalid finding_id uuid"))?;
+        let uuid =
+            Uuid::parse_str(finding_id_str).map_err(|_| anyhow!("invalid finding_id uuid"))?;
         let finding_id = FindingId(uuid);
         let context: diagnostic_engine::ToolResult<InvestigationPackage> =
             diagnostic.get_investigation_context(finding_id);
@@ -466,7 +484,10 @@ impl SanadMcpServer {
     }
 
     async fn handle_get_hotspots(&self, params: Value) -> Result<Value> {
-        let diagnostic = self.diagnostic.as_ref().ok_or_else(|| anyhow!("diagnostics not enabled"))?;
+        let diagnostic = self
+            .diagnostic
+            .as_ref()
+            .ok_or_else(|| anyhow!("diagnostics not enabled"))?;
         let limit = params.get("limit").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
         let hotspots: diagnostic_engine::ToolResult<Vec<diagnostic_engine::Finding>> =
             diagnostic.get_hotspots(limit);
@@ -482,7 +503,11 @@ impl SanadMcpServer {
             .get("domain")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow!("missing domain"))?;
-        let reason = params.get("reason").and_then(|v| v.as_str()).unwrap_or("Manual block").to_string();
+        let reason = params
+            .get("reason")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Manual block")
+            .to_string();
         let filter_engine = self.engine.filter_engine();
         filter_engine.add_rule(domain)?;
         let entry = AuditEntry {
@@ -541,7 +566,10 @@ impl SanadMcpServer {
 
     async fn handle_generate_token(&self, params: Value) -> Result<Value> {
         let perms: Vec<Permission> = serde_json::from_value(
-            params.get("permissions").cloned().unwrap_or(json!(["read"])),
+            params
+                .get("permissions")
+                .cloned()
+                .unwrap_or(json!(["read"])),
         )?;
         let token = self.auth.generate_token(perms).await?;
         Ok(json!({ "token": token }))
