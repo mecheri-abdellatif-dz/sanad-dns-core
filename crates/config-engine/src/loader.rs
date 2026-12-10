@@ -120,7 +120,7 @@ impl ConfigLoader {
                 .upstream_dns
                 .unwrap_or_default()
                 .into_iter()
-                .map(|u| UpstreamConfig::new(u))
+                .map(UpstreamConfig::new)
                 .collect(),
             upstream_selection: match dns.upstream_mode.as_deref() {
                 Some("parallel") => UpstreamSelection::Parallel,
@@ -247,7 +247,7 @@ impl ConfigLoader {
                 .path
                 .unwrap_or_else(|| "/var/log/sanad-dns/query.log".to_string()),
             retention_days: querylog.retention_days.unwrap_or(30) as u32,
-            max_size_mb: querylog.max_size.unwrap_or(100) as u64,
+            max_size_mb: querylog.max_size.unwrap_or(100),
             anonymize_clients: querylog.anonymize.unwrap_or(false),
             log_blocked: true,
             log_allowed: true,

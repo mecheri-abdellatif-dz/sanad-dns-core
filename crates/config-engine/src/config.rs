@@ -351,7 +351,7 @@ pub struct RewriteRuleConfig {
     pub comment: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ParentalControlFilterConfig {
     #[serde(default)]
@@ -362,17 +362,7 @@ pub struct ParentalControlFilterConfig {
     pub blocked_categories: Vec<String>,
 }
 
-impl Default for ParentalControlFilterConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            safe_search: false,
-            blocked_categories: Vec::new(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SafeSearchFilterConfig {
     #[serde(default)]
@@ -385,18 +375,6 @@ pub struct SafeSearchFilterConfig {
     pub enforce_youtube: bool,
     #[serde(default)]
     pub enforce_duckduckgo: bool,
-}
-
-impl Default for SafeSearchFilterConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            enforce_google: false,
-            enforce_bing: false,
-            enforce_youtube: false,
-            enforce_duckduckgo: false,
-        }
-    }
 }
 
 /// Query Logging Configuration
@@ -563,7 +541,7 @@ impl Default for BlockedServiceConfig {
 }
 
 /// Safe Search Configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SafeSearchConfig {
     #[serde(default)]
@@ -582,22 +560,8 @@ pub struct SafeSearchConfig {
     pub custom_domains: HashMap<String, String>,
 }
 
-impl Default for SafeSearchConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            enforce_google: false,
-            enforce_bing: false,
-            enforce_youtube: false,
-            enforce_duckduckgo: false,
-            enforce_yandex: false,
-            custom_domains: HashMap::new(),
-        }
-    }
-}
-
 /// Parental Control Configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ParentalControlConfig {
     #[serde(default)]
@@ -610,18 +574,6 @@ pub struct ParentalControlConfig {
     pub allowed_categories: Vec<String>,
     #[serde(default)]
     pub schedules: Vec<ScheduleConfig>,
-}
-
-impl Default for ParentalControlConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            safe_search: false,
-            blocked_categories: Vec::new(),
-            allowed_categories: Vec::new(),
-            schedules: Vec::new(),
-        }
-    }
 }
 
 /// Schedule Configuration
