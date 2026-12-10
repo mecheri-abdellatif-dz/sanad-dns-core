@@ -654,7 +654,7 @@ impl UpstreamPool {
         let futures: Vec<_> = self.clients.iter().map(|c| c.query(request)).collect();
 
         let results = join_all(futures).await;
-        for result in results.into_iter().flatten() {
+        if let Some(result) = results.into_iter().flatten().next() {
             return Ok(result);
         }
         Err(anyhow::anyhow!("All upstreams failed"))
@@ -687,8 +687,6 @@ impl UpstreamPool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hickory_proto::op::Message;
-    use hickory_proto::rr::{DNSClass, Name, RecordType};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
     #[test]

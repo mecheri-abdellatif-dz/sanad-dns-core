@@ -12,9 +12,6 @@ pub mod schema;
 pub mod snapshot;
 pub mod types;
 
-use std::sync::Arc;
-
-use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

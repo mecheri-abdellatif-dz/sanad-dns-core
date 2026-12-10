@@ -4,18 +4,17 @@
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::signal;
-use tracing::{error, info, warn};
+use tracing::{error, info};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use config_engine::{ConfigLoader, ConfigValidator, ConfigWatcher, SanadConfig};
 use dns_engine::SanadDnsEngine;
 use dns_protocol::{
-    DnsProtocol, DnsServerManager, DohServer, DohServerConfig, DoqServer, DoqServerConfig,
-    DotServer, DotServerConfig, TcpServer, TcpServerConfig, UdpServer, UdpServerConfig,
+    DnsServerManager, DohServer, DohServerConfig, TcpServer, TcpServerConfig, UdpServer,
+    UdpServerConfig,
 };
 use management_api::{start_server as start_mgmt_api, ApiState};
 
@@ -150,7 +149,7 @@ async fn main() -> Result<()> {
 
     // Start config watcher
     let config_watcher = ConfigWatcher::new(&args.config).with_debounce(500);
-    let engine_clone = engine.clone();
+    let _engine_clone = engine.clone();
     tokio::spawn(async move {
         if let Err(e) = config_watcher.watch().await {
             error!("Config watcher error: {}", e);
@@ -158,7 +157,7 @@ async fn main() -> Result<()> {
     });
 
     // Handle shutdown signals
-    let shutdown = async {
+    let _shutdown = async {
         signal::ctrl_c()
             .await
             .expect("Failed to install Ctrl+C handler");
@@ -166,7 +165,7 @@ async fn main() -> Result<()> {
     };
 
     #[cfg(unix)]
-    let shutdown = async {
+    let _shutdown = async {
         let mut terminate = signal::unix::signal(signal::unix::SignalKind::terminate())
             .expect("Failed to install signal handler");
         tokio::select! {
@@ -176,7 +175,7 @@ async fn main() -> Result<()> {
         info!("Shutdown signal received");
     };
 
-    shutdown.await;
+    _shutdown.await;
 
     // Graceful shutdown
     info!("Shutting down...");

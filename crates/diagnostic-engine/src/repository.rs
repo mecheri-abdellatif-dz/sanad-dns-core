@@ -123,6 +123,7 @@ impl DiagnosticRepository {
         });
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn cleanup(
         config: &RepositoryConfig,
         findings: &DashMap<FindingId, Finding>,

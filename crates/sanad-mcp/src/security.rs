@@ -1,6 +1,5 @@
 //! Security manager for MCP server
 
-use std::sync::Arc;
 use tracing::{debug, info};
 
 /// Security manager handles encryption, keystore integration, and sandbox verification

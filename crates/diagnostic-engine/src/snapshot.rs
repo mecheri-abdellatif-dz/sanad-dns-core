@@ -1,7 +1,6 @@
 //! Runtime snapshot capture
 
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -10,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use sysinfo::{Disks, Networks, Pid, System};
 use uuid::Uuid;
 
-use super::types::{ComponentHealth, ComponentId, Evidence, EvidenceType, SourceLocation};
+use super::types::ComponentHealth;
 
 /// Runtime snapshot of the system
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -183,7 +182,7 @@ pub struct NetworkSnapshot {
 }
 
 impl NetworkSnapshot {
-    fn capture(sys: &System) -> Self {
+    fn capture(_sys: &System) -> Self {
         let mut interfaces = HashMap::new();
         let networks = Networks::new_with_refreshed_list();
         for (name, data) in &networks {

@@ -20,7 +20,6 @@ use std::time::SystemTime;
 
 pub use crate::context::QueryContext;
 pub use crate::engine::DnsEngine;
-use crate::pipeline::Pipeline;
 
 use dns_cache::DnsCache;
 use dns_protocol::{DnsRequest, DnsResponse, RequestHandler};
@@ -196,8 +195,6 @@ pub enum QueryResult {
 mod diagnostics_integration {
     use super::*;
     use diagnostic_engine::{DnsEngineMetrics, DnsEngineSnapshot};
-    use dns_cache::CacheStatsSnapshot;
-    use filter_index::FilterStats;
 
     impl DnsEngineMetrics for DnsEngine {
         fn get_engine_stats(&self) -> DnsEngineSnapshot {

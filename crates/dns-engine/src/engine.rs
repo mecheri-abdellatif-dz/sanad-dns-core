@@ -1,13 +1,13 @@
 //! Core DNS Engine Implementation
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
 use hickory_proto::rr::RecordType;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 use std::time::Instant;
-use tracing::{debug, info, warn};
+use tracing::{info, warn};
 
 use crate::context::QueryContext;
 use crate::pipeline::Pipeline;
@@ -15,7 +15,7 @@ use crate::EngineStats;
 use config_engine::SanadConfig;
 use dns_cache::DnsCache;
 use dns_resolver::resolver::{
-    DnssecConfig, ResolverConfig, TrustAnchor, UpstreamConfig as ResolverUpstreamConfig,
+    DnssecConfig, ResolverConfig, UpstreamConfig as ResolverUpstreamConfig,
 };
 use dns_resolver::selection::UpstreamSelectionStrategy;
 use dns_resolver::DnsResolver;
@@ -29,6 +29,7 @@ pub struct DnsEngine {
     pipeline: Pipeline,
     filter_engine: Arc<FilterEngine>,
     cache: Arc<DnsCache>,
+    #[allow(dead_code)]
     resolver: Arc<DnsResolver>,
     query_logger: Arc<QueryLogger>,
     policy_engine: Arc<PolicyEngine>,
@@ -50,6 +51,7 @@ struct EngineStatsInner {
 }
 
 impl DnsEngine {
+    #[allow(clippy::await_holding_lock)]
     pub async fn new(config: SanadConfig) -> Result<Self> {
         let config = Arc::new(parking_lot::RwLock::new(config));
 
@@ -78,7 +80,7 @@ impl DnsEngine {
         let query_logger = QueryLogger::new(config.read().query_log.clone()).await?;
 
         // Initialize policy engine
-        let policy_engine = Arc::new(PolicyEngine::new(&*config.read()));
+        let policy_engine = Arc::new(PolicyEngine::new(&config.read()));
 
         // Initialize pipeline
         let pipeline = Pipeline::new(
@@ -194,27 +196,24 @@ impl DnsEngine {
         // Capture request query info before request is moved into the pipeline
         let request_domain = request
             .queries
-            .iter()
-            .next()
+            .first()
             .map(|q| q.name.to_string())
             .unwrap_or_default();
         let request_qtype = request
             .queries
-            .iter()
-            .next()
+            .first()
             .map(|q| q.query_type)
             .unwrap_or(RecordType::A);
         let request_client_ip = request
             .queries
-            .iter()
-            .next()
+            .first()
             .and_then(|q| q.name.to_string().parse::<IpAddr>().ok())
             .map(|ip| ip.to_string())
             .unwrap_or_else(|| "0.0.0.0".to_string());
         let request_id = request.metadata.id;
         let request_recursion_desired = request.metadata.recursion_desired;
         let request_queries: Vec<hickory_proto::op::Query> =
-            request.queries.iter().cloned().collect();
+            request.queries.to_vec();
 
         // Run pipeline
         let result = self.pipeline.run(request, context, policy).await?;
@@ -260,13 +259,11 @@ impl DnsEngine {
         let (domain, qtype, blocked, from_cache, rcode) = match &result {
             crate::QueryResult::Cached(msg) => (
                 msg.queries
-                    .iter()
-                    .next()
+                    .first()
                     .map(|q| q.name.to_string())
                     .unwrap_or_default(),
                 msg.queries
-                    .iter()
-                    .next()
+                    .first()
                     .map(|q| q.query_type)
                     .unwrap_or(RecordType::A),
                 false,
@@ -275,13 +272,11 @@ impl DnsEngine {
             ),
             crate::QueryResult::Resolved(msg) => (
                 msg.queries
-                    .iter()
-                    .next()
+                    .first()
                     .map(|q| q.name.to_string())
                     .unwrap_or_default(),
                 msg.queries
-                    .iter()
-                    .next()
+                    .first()
                     .map(|q| q.query_type)
                     .unwrap_or(RecordType::A),
                 false,
@@ -290,13 +285,11 @@ impl DnsEngine {
             ),
             crate::QueryResult::Blocked(msg) => (
                 msg.queries
-                    .iter()
-                    .next()
+                    .first()
                     .map(|q| q.name.to_string())
                     .unwrap_or_default(),
                 msg.queries
-                    .iter()
-                    .next()
+                    .first()
                     .map(|q| q.query_type)
                     .unwrap_or(RecordType::A),
                 true,
@@ -305,13 +298,11 @@ impl DnsEngine {
             ),
             crate::QueryResult::Rewritten(msg) => (
                 msg.queries
-                    .iter()
-                    .next()
+                    .first()
                     .map(|q| q.name.to_string())
                     .unwrap_or_default(),
                 msg.queries
-                    .iter()
-                    .next()
+                    .first()
                     .map(|q| q.query_type)
                     .unwrap_or(RecordType::A),
                 false,

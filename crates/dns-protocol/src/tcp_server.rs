@@ -10,9 +10,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 use tracing::{error, info, warn};
 
-use crate::codec::DnsTcpCodec;
 use crate::dns_message::{is_valid_query, parse_message, serialize_message};
-use crate::{build_error_response, DnsProtocol, DnsRequest, DnsServer, RequestHandler};
+use crate::{build_error_response, DnsProtocol, DnsRequest, DnsServer};
 
 /// TCP Server configuration
 #[derive(Debug, Clone)]

@@ -16,7 +16,7 @@ use std::sync::Arc;
 pub use crate::logger::QueryLogger;
 
 /// Query log statistics
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct QueryLogStats {
     pub total_queries: u64,
     pub blocked: u64,
@@ -28,23 +28,6 @@ pub struct QueryLogStats {
     pub top_blocked: Vec<(String, u64)>,
     pub top_allowed: Vec<(String, u64)>,
     pub top_clients: Vec<(String, u64)>,
-}
-
-impl Default for QueryLogStats {
-    fn default() -> Self {
-        Self {
-            total_queries: 0,
-            blocked: 0,
-            allowed: 0,
-            cached: 0,
-            errors: 0,
-            unique_domains: 0,
-            unique_clients: 0,
-            top_blocked: Vec::new(),
-            top_allowed: Vec::new(),
-            top_clients: Vec::new(),
-        }
-    }
 }
 
 /// Create a new query logger

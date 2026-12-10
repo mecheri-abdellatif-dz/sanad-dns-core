@@ -2,9 +2,7 @@
 
 use dns_protocol::dns_message::EcsOption;
 use hickory_proto::op::{Message, MessageType, OpCode};
-use hickory_proto::rr::RecordType;
 use std::net::SocketAddr;
-use std::sync::Arc;
 
 /// Query processing context
 #[derive(Debug, Clone)]

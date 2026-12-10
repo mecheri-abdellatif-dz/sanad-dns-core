@@ -12,7 +12,7 @@ use tracing::{debug, error, info, warn};
 
 use crate::codec::DnsDoqCodec;
 use crate::dns_message::is_valid_query;
-use crate::{build_error_response, DnsProtocol, DnsRequest, DnsServer, RequestHandler};
+use crate::{build_error_response, DnsProtocol, DnsRequest, DnsServer};
 use hickory_proto::op::ResponseCode;
 
 /// DoQ Server configuration
@@ -246,17 +246,103 @@ impl Drop for DoqServer {
 mod tests {
     use super::*;
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+    use std::sync::Arc;
+    use base64::engine::general_purpose::STANDARD as b64_engine;
+    use base64::Engine;
+    use rustls_pki_types::{CertificateDer, PrivateKeyDer};
+
+    const TEST_CERT_PEM: &str = r#"-----BEGIN CERTIFICATE-----
+MIIDCTCCAfGgAwIBAgIUYYpfvAaxVJs2S87Y0D9B38FwlpQwDQYJKoZIhvcNAQEL
+BQAwFDESMBAGA1UEAwwJbG9jYWxob3N0MB4XDTI2MTIxMDE1NDIwNFoXDTI2MTIx
+MTE1NDIwNFowFDESMBAGA1UEAwwJbG9jYWxob3N0MIIBIjANBgkqhkiG9w0BAQEF
+AAOCAQ8AMIIBCgKCAQEAwaKNTRtius07WoCF74klAsYyScOuaGKDE5NaAgi0eUWT
+rPrgv8xQL7dAgEAW3oGWq4uo5shhtjbE9ruCUdlf3exJfbdJmcpycX99dlis09E/
+N5IM8pJrJY76phU2kqSsKWjWOD5Aqe+Cbfkn6XmJNXQTt4qDaH9VTpV7RNJcmtL+
+nk7Wq40OQ2WzNDEbK1xdhpWbCdYWVGfHkxyeEYkQUlKfa4CnV5QtKzIpZ1JH8mgn
+PZn0FSbfGSpbBtiXecxvKM+oKZ4/f6Vkpq2mD/2GBibVBDTt1E/zI+q/KMyU+cFI
+oLEafEBSiK6jTezVYLlgr07BDrN/PDzQMbYdxbd+zQIDAQABo1MwUTAdBgNVHQ4E
+FgQUa/TEL6fy1an5HVB6+sRnWZg4et4wHwYDVR0jBBgwFoAUa/TEL6fy1an5HVB6
++sRnWZg4et4wDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAQEAfrJ8
+DH2iUNJV07Wc58XiGSwSFsZk6q8n/IwSrCvZPfCH9sy9mWRJjSf8tLfq9Bb9umwm
+zCzi5HMXRPJuZvNCJZkYoK975a2s+9osqhkgTquVQnZrir4eGm7ufZjnsC3N1PAi
+wfy6/Mfw6/9DGtF/1nL7jmAnLqlT/bCEuOajT78OUqpG9FRrP2GX/9hZtv2QRwvw
+vYNEa4LVTNHIFr+QNshrNUGo+wcrwCmoTLnwcNGSvPr1QnUN/I4jaxGyw3ArsnPa
++uUsnk+5myqJMkhpLzUHmIcyPFlxQ808meyerEO1h4650nRGYR2mT8FL/4hQ6sky
+IlzaxcffRbI8iLLIpw==
+-----END CERTIFICATE-----"#;
+
+    const TEST_KEY_PEM: &str = r#"-----BEGIN PRIVATE KEY-----
+MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDBoo1NG2K6zTta
+gIXviSUCxjJJw65oYoMTk1oCCLR5RZOs+uC/zFAvt0CAQBbegZari6jmyGG2NsT2
+u4JR2V/d7El9t0mZynJxf312WKzT0T83kgzykmsljvqmFTaSpKwpaNY4PkCp74Jt
++SfpeYk1dBO3ioNof1VOlXtE0lya0v6eTtarjQ5DZbM0MRsrXF2GlZsJ1hZUZ8eT
+HJ4RiRBSUp9rgKdXlC0rMilnUkfyaCc9mfQVJt8ZKlsG2Jd5zG8oz6gpnj9/pWSm
+raYP/YYGJtUENO3UT/Mj6r8ozJT5wUigsRp8QFKIrqNN7NVguWCvTsEOs388PNAx
+th3Ft37NAgMBAAECggEAKp7mNbrpqh7a6eKAuJcKEbiA4Kok9T57xf8I0IpMeSYG
+qYxGFIl6++m81Y3lyr+g46z3tiaUlVgsVfezaWMsngswqO6DUYnVU2Shv78oeW4l
+GUz5Mxpl4aw9QPnJ25DKAUpdXp9bOdxpa93r+lDBUgX1AhEHuCRQ6V1vNtiLwBr/
+hspCb82qIgMa3bPQXW8didegjx7KFyhw6fklmOjoQNkvbaV9q/TsWAPmqG3i1c11
+DCL+eXQ96kjjPpYeHCSAO2NN/1KPxlVISwtux1J/wP+T3IfhzcFvgABBCDdHNxwg
++JohzuCKduKdls6Y6Z2UCyvlOF325GlE3IeoOrumYQKBgQDpjIcwwiuXsVpZYVA2
+1DxBt8ih3SJWCbRC+z8tBt/++m98eA4kzOTdc/CCx4nc33Y7EM7WoG3oDJ4tNNas
+j9bnQkNW9wWW8XtTYRA8yQEzHYd2Ei/FxLCg7C4OC8bJ8JehMk5ji7YKiAEZwbxA
+w1jbim/13KNXthP0eQBBVz3+rQKBgQDUP8ULT30fWfTMCkxQ02EGwa/4/QK83z/E
+vXOLxqaUj9/m13HLXtpyvEvtdD6/kAAix5+YBjAj/xOxJELieaW8OD6Ekmw8nzxQ
+L9lajUnd1YIIoM6el8wOUxbLpSkeemcIqlzwjdFz3ogpzSOkzOTU+RKW2yL+B7da
+zNAGHtIkoQKBgQC8etbXuLwpjc3WeDyeIyYF+2YFi0scmHRL4iwYEIZRZpb2ooT3
+mgvR1LFzOcm+4PCvtl7Ww14veY9l+FCPrv3GYKmr02tFZ9kZbyoFhEpdkCU0WnUH
+bDcHh9ObLlHdwzb7tnegyq29TgllWf6tXXmmo9C7YLbKIH12PPjBwsCbeQKBgDLR
+LdE+b9uwwv6TPKBha6qddw9rLFuiK/dj0KVXo4yQQfBYBuPFSxILaTZqDZf51z58
+gwZ3/NCxgrp3zxfAPmEpKja9g/KjwWIFgsm+aEAXnXGJZs7r0yxe0mdhnM2ySrb1
+axkhK1PNpNY1SmJruCIRnFTIFMGzgT/ZJ7k/adrhAoGABxkXJ5sfKAz3rz2qorJ7
+Ri2Y6sWU/GxzsitqJXUocK9Bu4bapOSxtYMPX89ewfn2G1yu+SjzLxU91uoBtI6P
+YXmP1p23urHSFR4E//dC9z64FUcUraX3kqbX8ZhIagL764q+vWqW67sTD55oZRP5
+cK0elFaHPdUyXDK1LUcQWWk=
+-----END PRIVATE KEY-----"#;
+
+    fn pem_to_der(pem: &str, begin_marker: &str, end_marker: &str) -> Vec<u8> {
+        let mut in_block = false;
+        let mut pem_b64 = String::new();
+        for line in pem.lines() {
+            if line.contains(begin_marker) {
+                in_block = true;
+                continue;
+            }
+            if line.contains(end_marker) {
+                break;
+            }
+            if in_block {
+                pem_b64.push_str(line.trim());
+            }
+        }
+        b64_engine.decode(pem_b64.as_bytes()).unwrap()
+    }
 
     #[test]
     fn test_doq_server_config() {
+        let cert_der = pem_to_der(
+            TEST_CERT_PEM,
+            "-----BEGIN CERTIFICATE-----",
+            "-----END CERTIFICATE-----",
+        );
+        let key_der = pem_to_der(
+            TEST_KEY_PEM,
+            "-----BEGIN PRIVATE KEY-----",
+            "-----END PRIVATE KEY-----",
+        );
+
+        let builder = TlsServerConfig::builder();
+        let builder = builder.with_no_client_auth();
+        let tls_config = builder
+            .with_single_cert(
+                vec![CertificateDer::from(cert_der)],
+                PrivateKeyDer::try_from(key_der).unwrap(),
+            )
+            .unwrap();
+
         let config = DoqServerConfig {
             bind_addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)), 853),
-            tls_config: Arc::new(
-                TlsServerConfig::builder()
-                    .with_no_client_auth()
-                    .with_single_cert(vec![], PrivateKeyDer::Pkcs8(vec![].into()))
-                    .unwrap(),
-            ),
+            tls_config: Arc::new(tls_config),
             max_packet_size: 4096,
             max_connections: 1000,
             request_timeout: Duration::from_secs(10),

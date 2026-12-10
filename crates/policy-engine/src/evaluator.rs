@@ -1,9 +1,6 @@
 //! Policy Evaluator
 
-use anyhow::Result;
 use hickory_proto::op::Message;
-use std::sync::Arc;
-use tracing::debug;
 
 use crate::policy::{ClientPolicy, PolicyAction, PolicyResult};
 
@@ -38,7 +35,7 @@ impl PolicyEvaluator {
         // Check each question
         for question in &query.queries {
             let domain = question.name().to_string();
-            let qtype = question.query_type();
+            let _qtype = question.query_type();
 
             // Check allowed domains
             if policy.is_domain_allowed(&domain) {
@@ -143,12 +140,11 @@ impl Default for PolicyEvaluator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hickory_proto::op::Message;
-    use hickory_proto::rr::{Name, RecordClass, RecordType};
-    use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+    use hickory_proto::op::{Message, MessageType, OpCode};
+    use hickory_proto::rr::RecordType;
 
     fn create_test_query(domain: &str) -> Message {
-        let mut msg = Message::new();
+        let mut msg = Message::new(0, MessageType::Query, OpCode::Query);
         msg.add_query(hickory_proto::op::Query::query(
             domain.parse().unwrap(),
             RecordType::A,

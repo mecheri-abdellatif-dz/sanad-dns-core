@@ -11,6 +11,15 @@ use tracing::debug;
 use crate::resolver::UpstreamConfig;
 use dns_protocol::upstream::UpstreamClient as ProtoUpstreamClient;
 
+/// نوع مشترك للمستقبلات المتوازية (تجنب تكرار النوع المركب)
+type FutureResult<'a> = Pin<
+    Box<
+        dyn std::future::Future<Output = (anyhow::Result<Message>, u64, UpstreamClient)>
+            + Send
+            + 'a,
+    >,
+>;
+
 /// Upstream selection strategy
 pub use dns_protocol::upstream::UpstreamSelectionStrategy;
 
@@ -91,7 +100,7 @@ pub struct UpstreamSelector {
 }
 
 impl UpstreamSelector {
-    pub fn new(configs: Vec<UpstreamConfig>, strategy: UpstreamSelectionStrategy) -> Self {
+    pub fn new(_configs: Vec<UpstreamConfig>, strategy: UpstreamSelectionStrategy) -> Self {
         // In a real implementation, clients would be created here
         // For now, create empty selector - clients are added via add_client
         Self {
@@ -136,6 +145,7 @@ impl UpstreamSelector {
         clients
     }
 
+    #[allow(dead_code)]
     fn select_lowest_latency(&self) -> Vec<&UpstreamClient> {
         let mut clients: Vec<&UpstreamClient> = self.clients.iter().collect();
         clients.sort_by(|a, b| {
@@ -147,6 +157,7 @@ impl UpstreamSelector {
         clients
     }
 
+    #[allow(dead_code)]
     fn select_weighted_random(&self) -> Vec<&UpstreamClient> {
         // Weighted random selection based on config weight
         let total_weight: u32 = self.clients.iter().map(|c| c.config.weight).sum();
@@ -158,7 +169,7 @@ impl UpstreamSelector {
         clients.shuffle(&mut thread_rng());
 
         // Sort by weight (higher weight first)
-        clients.sort_by(|a, b| b.config.weight.cmp(&a.config.weight));
+        clients.sort_by_key(|a| std::cmp::Reverse(a.config.weight));
         clients
     }
 
@@ -239,25 +250,10 @@ impl FastestQueryExecutor {
         clients: &[&'a UpstreamClient],
         request: &'a Message,
     ) -> Result<Message, Vec<anyhow::Error>> {
-        let futures: Vec<
-            Pin<
-                Box<
-                    dyn std::future::Future<Output = (anyhow::Result<Message>, u64, UpstreamClient)>
-                        + Send
-                        + 'a,
-                >,
-            >,
-        > = clients
+        let futures: Vec<FutureResult<'a>> = clients
             .iter()
             .map(
-                |c| -> Pin<
-                    Box<
-                        dyn std::future::Future<
-                                Output = (anyhow::Result<Message>, u64, UpstreamClient),
-                            > + Send
-                            + 'a,
-                    >,
-                > {
+                |c| -> FutureResult<'a> {
                     let start = Instant::now();
                     let client = (*c).clone();
                     let req = request.clone();
@@ -355,8 +351,6 @@ impl QueryExecutor for FastestQueryExecutor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hickory_proto::op::Message;
-    use hickory_proto::rr::{Name, RecordType};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
     #[test]

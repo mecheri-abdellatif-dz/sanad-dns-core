@@ -1,8 +1,7 @@
 //! DNSSEC Validation Implementation
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use hickory_proto::dnssec::rdata::DNSSECRData;
-use hickory_proto::dnssec::SupportedAlgorithms;
 use hickory_proto::op::{Message, ResponseCode};
 use hickory_proto::rr::{RData, Record, RecordType};
 use tracing::debug;
@@ -13,21 +12,13 @@ use crate::resolver::{DnssecConfig, TrustAnchor};
 pub struct DnssecValidator {
     config: DnssecConfig,
     trust_anchors: Vec<TrustAnchor>,
-    algorithms: SupportedAlgorithms,
     enabled: bool,
 }
 
 impl DnssecValidator {
     pub fn new(config: DnssecConfig) -> Self {
-        let algorithms = if config.enabled && config.validate {
-            SupportedAlgorithms::all()
-        } else {
-            SupportedAlgorithms::default()
-        };
-
         Self {
             trust_anchors: config.root_keys.clone(),
-            algorithms,
             enabled: config.enabled && config.validate,
             config,
         }

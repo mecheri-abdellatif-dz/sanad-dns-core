@@ -17,7 +17,7 @@ use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
 
 use crate::dns_message::{extract_ecs, is_valid_query, parse_message, serialize_message};
-use crate::{build_error_response, DnsProtocol, DnsRequest, DnsServer, RequestHandler};
+use crate::{build_error_response, DnsProtocol, DnsRequest, DnsServer};
 use hickory_proto::op::ResponseCode;
 
 /// DoH Server configuration

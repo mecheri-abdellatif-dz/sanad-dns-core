@@ -203,7 +203,7 @@ pub fn build_error_response(request: &Message, rcode: ResponseCode) -> Message {
 mod tests {
     use super::*;
     use hickory_proto::op::{Message, MessageType, OpCode};
-    use hickory_proto::rr::{Name, RecordType};
+    use hickory_proto::rr::RecordType;
 
     #[test]
     fn test_build_response() {

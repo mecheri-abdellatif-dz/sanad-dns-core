@@ -15,7 +15,6 @@ pub mod server;
 
 use anyhow::Result;
 use axum::Router;
-use std::sync::Arc;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 
@@ -38,11 +37,8 @@ pub async fn start_server(config: config_engine::HttpConfig, state: ApiState) ->
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn test_create_router() {
         // Just verify the function exists
-        assert!(true);
     }
 }

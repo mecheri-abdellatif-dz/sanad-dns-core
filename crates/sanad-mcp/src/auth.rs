@@ -36,6 +36,7 @@ impl Session {
 
 /// Auth manager
 pub struct AuthManager {
+    #[allow(dead_code)]
     security: Arc<SecurityManager>,
     sessions: RwLock<HashMap<String, Session>>,
     tokens: RwLock<HashMap<String, Vec<Permission>>>,

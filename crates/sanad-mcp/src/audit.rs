@@ -2,9 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
-use std::sync::Arc;
 use tokio::sync::RwLock;
-use tracing::{debug, warn};
+use tracing::debug;
 
 /// Audit log entry
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -18,6 +17,7 @@ pub struct AuditEntry {
 /// Audit logger
 pub struct AuditLogger {
     entries: RwLock<VecDeque<AuditEntry>>,
+    #[allow(dead_code)]
     retention_days: u32,
     max_entries: usize,
 }

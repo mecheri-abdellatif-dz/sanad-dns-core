@@ -38,6 +38,7 @@ pub struct QueryLogEntry {
 
 impl QueryLogEntry {
     /// Create a new query log entry
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         client_ip: String,
         domain: String,

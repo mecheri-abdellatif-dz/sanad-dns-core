@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader as TokioBufReader};
 use tokio::sync::RwLock;
-use tracing::{debug, error, info, warn};
+use tracing::{error, info, warn};
 use uuid::Uuid;
 
 use diagnostic_engine::types::InvestigationPackage;
@@ -98,6 +98,7 @@ pub struct ServerStats {
 /// MCP JSON-RPC 2.0 request (incoming)
 #[derive(Debug, Deserialize)]
 struct JsonRpcRequest {
+    #[allow(dead_code)]
     jsonrpc: Option<String>,
     id: Option<Value>,
     method: String,
@@ -119,12 +120,17 @@ struct JsonRpcResponse {
 /// Main MCP server
 #[derive(Clone)]
 pub struct SanadMcpServer {
+    #[allow(dead_code)]
     config: McpServerConfig,
+    #[allow(dead_code)]
     auth: Arc<AuthManager>,
     tools: Arc<ToolRegistry>,
+    #[allow(dead_code)]
     audit: Arc<AuditLogger>,
     rate_limiter: Arc<RateLimiter>,
+    #[allow(dead_code)]
     security: Arc<SecurityManager>,
+    #[allow(dead_code)]
     engine: Arc<SanadDnsEngine>,
     diagnostic: Option<Arc<DiagnosticEngine>>,
     stats: Arc<RwLock<ServerStats>>,

@@ -6,8 +6,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::types::{
-    Category, ComponentId, Confidence, Evidence, FindingId, Recommendation, Severity,
-    SourceLocation, TruncationInfo,
+    Category, ComponentId, Confidence, FindingId, Severity, SourceLocation,
 };
 
 /// Complete diagnostic finding
@@ -41,6 +40,7 @@ pub struct Finding {
 }
 
 impl Finding {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         report_id: Uuid,
         severity: Severity,
@@ -164,6 +164,7 @@ pub struct FindingBuilder {
 }
 
 impl FindingBuilder {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         report_id: Uuid,
         severity: Severity,

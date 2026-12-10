@@ -1,18 +1,13 @@
 //! Schema validation for diagnostic reports
 
-use std::collections::HashMap;
-
 use anyhow::Result;
-use chrono::{DateTime, Utc};
 use schemars::{JsonSchema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use uuid::Uuid;
 
 use super::finding::ReproductionStatus;
 use super::types::{
-    Category, ComponentId, Confidence, Evidence, FindingId, Recommendation, Severity,
-    SourceLocation, TruncationInfo,
+    Category, ComponentId, Confidence, Severity, SourceLocation, TruncationInfo,
 };
 
 /// Report schema version
@@ -198,8 +193,6 @@ fn validate_metadata(metadata: &Value, errors: &mut Vec<String>, warnings: &mut 
 
 fn validate_findings(findings: &[Value], errors: &mut Vec<String>, warnings: &mut Vec<String>) {
     const MAX_FINDINGS: usize = 20;
-    const MAX_EVIDENCE_PER_FINDING: usize = 3;
-    const MAX_RECOMMENDATIONS_PER_FINDING: usize = 5;
 
     if findings.len() > MAX_FINDINGS {
         errors.push(format!(
@@ -218,7 +211,7 @@ fn validate_finding(
     finding: &Value,
     index: usize,
     errors: &mut Vec<String>,
-    warnings: &mut Vec<String>,
+    _warnings: &mut Vec<String>,
 ) {
     let prefix = format!("finding[{}]", index);
     const MAX_EVIDENCE_PER_FINDING: usize = 3;
@@ -296,7 +289,7 @@ fn validate_finding(
     }
 }
 
-fn validate_evidence(evidence: &[Value], errors: &mut Vec<String>, warnings: &mut Vec<String>) {
+fn validate_evidence(evidence: &[Value], errors: &mut Vec<String>, _warnings: &mut Vec<String>) {
     for (i, ev) in evidence.iter().enumerate() {
         let prefix = format!("evidence[{}]", i);
 
@@ -321,9 +314,9 @@ fn validate_evidence(evidence: &[Value], errors: &mut Vec<String>, warnings: &mu
     }
 }
 
-fn validate_recommendations(recs: &[Value], errors: &mut Vec<String>, warnings: &mut Vec<String>) {
+fn validate_recommendations(recs: &[Value], errors: &mut Vec<String>, _warnings: &mut Vec<String>) {
     for (i, rec) in recs.iter().enumerate() {
-        let prefix = format!("recommendations[{}]", i);
+        let _prefix = format!("recommendations[{}]", i);
 
         check_required_field(rec, "id", errors);
         check_required_field(rec, "finding_id", errors);
@@ -360,7 +353,7 @@ impl ValidationResult {
 
 /// Generate JSON Schema for the report
 pub fn generate_report_schema() -> Value {
-    let mut generator = SchemaGenerator::default();
+    let generator = SchemaGenerator::default();
     let schema = generator.into_root_schema_for::<ReportSchema>();
     serde_json::to_value(schema).unwrap_or(json!({}))
 }

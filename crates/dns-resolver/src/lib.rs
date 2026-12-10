@@ -12,7 +12,6 @@ pub mod selection;
 
 use anyhow::Result;
 use hickory_proto::op::Message;
-use std::sync::Arc;
 
 use crate::dnssec::DnssecValidator;
 use crate::resolver::{Resolver, ResolverConfig};

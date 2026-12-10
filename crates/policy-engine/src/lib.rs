@@ -13,16 +13,15 @@ pub mod policy;
 use config_engine::SanadConfig;
 use dashmap::DashMap;
 use parking_lot::RwLock;
-use std::sync::Arc;
 
 use crate::evaluator::PolicyEvaluator;
 pub use crate::policy::ClientPolicy;
-use crate::policy::{BlockedServiceConfig, ClientPolicyConfig};
 
 /// Policy Engine
 pub struct PolicyEngine {
     global_policy: RwLock<ClientPolicy>,
     client_policies: DashMap<String, ClientPolicy>,
+    #[allow(dead_code)]
     evaluator: PolicyEvaluator,
 }
 

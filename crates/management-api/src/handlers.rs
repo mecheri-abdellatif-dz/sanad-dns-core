@@ -2,18 +2,16 @@
 
 use axum::{
     extract::{Json, Path, Query, State},
-    http::StatusCode,
     response::Json as ResponseJson,
 };
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::models::{ApiResponse, ApiState, HealthResponse, PaginatedResponse, StatsResponse};
 
 /// Health check
-pub async fn health(State(state): State<ApiState>) -> ResponseJson<ApiResponse<HealthResponse>> {
+pub async fn health(State(_state): State<ApiState>) -> ResponseJson<ApiResponse<HealthResponse>> {
     ResponseJson(ApiResponse::ok(HealthResponse {
         status: "healthy".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -97,7 +95,7 @@ pub async fn update_config(
 
 /// Reload config from file
 pub async fn reload_config(State(state): State<ApiState>) -> ResponseJson<ApiResponse<()>> {
-    let config_path = state.config.read().await.dns.listen_address.clone(); // placeholder
+    let _config_path = state.config.read().await.dns.listen_address.clone(); // placeholder
                                                                             // In real implementation, would reload from config file
     ResponseJson(ApiResponse::ok(()))
 }
@@ -266,7 +264,7 @@ pub async fn delete_filter_list(
 
 /// Update filter list content
 pub async fn update_filter_list_content(
-    State(state): State<ApiState>,
+    State(_state): State<ApiState>,
     Path(name): Path<String>,
 ) -> ResponseJson<ApiResponse<()>> {
     // Trigger update from URL

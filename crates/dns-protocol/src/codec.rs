@@ -138,13 +138,11 @@ impl DnsDoqCodec {
 mod tests {
     use super::*;
     use bytes::BytesMut;
-    use hickory_proto::op::Message;
-    use hickory_proto::rr::{Name, RecordClass, RecordType};
+    use hickory_proto::op::{Message, MessageType, OpCode};
+    use hickory_proto::rr::RecordType;
 
     fn create_test_message() -> Message {
-        let mut msg = Message::new();
-        msg.set_id(1234);
-        msg.set_message_type(hickory_proto::op::MessageType::Query);
+        let mut msg = Message::new(1234, MessageType::Query, OpCode::Query);
         msg.add_query(hickory_proto::op::Query::query(
             "example.com".parse().unwrap(),
             RecordType::A,
@@ -161,8 +159,8 @@ mod tests {
         codec.encode(msg.clone(), &mut buf).unwrap();
         let decoded = codec.decode(&mut buf).unwrap().unwrap();
 
-        assert_eq!(decoded.id(), msg.id());
-        assert_eq!(decoded.queries().len(), msg.queries().len());
+        assert_eq!(decoded.metadata.id, msg.metadata.id);
+        assert_eq!(decoded.queries.len(), msg.queries.len());
     }
 
     #[test]
@@ -174,8 +172,8 @@ mod tests {
         codec.encode(msg.clone(), &mut buf).unwrap();
         let decoded = codec.decode(&mut buf).unwrap().unwrap();
 
-        assert_eq!(decoded.id(), msg.id());
-        assert_eq!(decoded.queries().len(), msg.queries().len());
+        assert_eq!(decoded.metadata.id, msg.metadata.id);
+        assert_eq!(decoded.queries.len(), msg.queries.len());
     }
 
     #[test]
@@ -184,6 +182,6 @@ mod tests {
         let encoded = DnsDoqCodec::encode(&msg).unwrap();
         let decoded = DnsDoqCodec::decode(&encoded).unwrap();
 
-        assert_eq!(decoded.id(), msg.id());
+        assert_eq!(decoded.metadata.id, msg.metadata.id);
     }
 }

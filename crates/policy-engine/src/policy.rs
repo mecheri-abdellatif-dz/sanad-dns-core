@@ -2,7 +2,6 @@
 
 use chrono::Datelike;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 /// Client policy evaluated at query time
 #[derive(Debug, Clone, Serialize, Deserialize)]

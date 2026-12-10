@@ -3,24 +3,20 @@
 //! Provides Java/Kotlin interface to the SANAD-DNS core engine.
 //! This crate is compiled as a cdylib for Android JNI access.
 
-use anyhow::Result;
+#![allow(deprecated, unused_variables, unused_mut, dead_code, unsafe_op_in_unsafe_fn, static_mut_refs)]
+
 use jni::errors::{ErrorPolicy, Result as JniResult};
-use jni::objects::{JByteArray, JClass, JLongArray, JObject, JObjectArray, JString};
+use jni::objects::{JByteArray, JClass, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jint, jlong, jobject, jstring};
 use jni::EnvUnowned;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
 use tracing::{debug, error, info};
 
-use config_engine::SanadConfig;
-use diagnostic_engine::{DiagnosticEngine, SystemStatus, ToolResult};
-use dns_cache::CacheStatsSnapshot;
-use dns_engine::{DnsProtocol, EngineStats, QueryContext, SanadDnsEngine};
-use filter_index::FilterStats;
+use dns_engine::{DnsProtocol, QueryContext, SanadDnsEngine};
+use diagnostic_engine::{SystemStatus, ToolResult};
 use hickory_proto::{op::Message as ProtoMessage, rr::RecordType};
-use policy_engine::PolicyEngine;
 use query_logger::query::QueryLogParams;
-use query_logger::{QueryLogStats, QueryLogger};
 
 /// Global engine instance pointer (managed by Java side)
 static mut ENGINE_PTR: Option<Arc<SanadDnsEngine>> = None;
@@ -29,10 +25,7 @@ static mut RUNTIME_PTR: Option<Runtime> = None;
 /// Error policy for JNI calls: return default value on error
 struct DefaultPolicy;
 impl<T: Default, E: std::error::Error> ErrorPolicy<T, E> for DefaultPolicy {
-    type Captures<'a, 'b>
-    where
-        'a: 'b,
-    = ();
+    type Captures<'a: 'b, 'b> = ();
     fn on_error<'a: 'b, 'b>(
         _env: &mut jni::Env<'a>,
         _cap: &mut Self::Captures<'a, 'b>,
@@ -317,6 +310,7 @@ pub extern "system" fn Java_com_sanad_dns_SanadCore_clearCache<'local>(
 
 /// Prefetch domains into cache
 #[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "system" fn Java_com_sanad_dns_SanadCore_prefetchDomains<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass,
@@ -347,7 +341,7 @@ pub extern "system" fn Java_com_sanad_dns_SanadCore_prefetchDomains<'local>(
             if let Ok(obj) = array.get_element(env, i) {
                 if let Ok(jstr_obj) = env.cast_local::<JString<'local>>(obj) {
                     if let Ok(s) = env.get_string(&jstr_obj).map(|s| s.to_string()) {
-                        let domain: String = s.into();
+                        let domain = s;
                         keys.push(dns_cache::DnsCacheKey::simple(&domain, RecordType::A));
                     }
                 }
@@ -586,20 +580,6 @@ pub extern "system" fn Java_com_sanad_dns_SanadCore_getFilterLists<'local>(
     run_jni(&mut env, |env| env.new_string("[]").unwrap().into_raw())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_protocol_mapping() {
-        assert_eq!(0, DnsProtocol::Udp as i32);
-        assert_eq!(1, DnsProtocol::Tcp as i32);
-        assert_eq!(2, DnsProtocol::DoH as i32);
-        assert_eq!(3, DnsProtocol::DoT as i32);
-        assert_eq!(4, DnsProtocol::DoQ as i32);
-    }
-}
-
 /// Parse filter action from string
 fn parse_filter_action(s: &str) -> config_engine::FilterAction {
     match s.to_lowercase().as_str() {
@@ -757,5 +737,19 @@ pub extern "system" fn Java_com_sanad_dns_SanadCore_getDiagnosticsHotspots<'loca
             run_jni(&mut env, |env| env.new_string(json).unwrap().into_raw())
         }
         None => run_jni(&mut env, |env| env.new_string("[]").unwrap().into_raw()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_protocol_mapping() {
+        assert_eq!(0, DnsProtocol::Udp as i32);
+        assert_eq!(1, DnsProtocol::Tcp as i32);
+        assert_eq!(2, DnsProtocol::DoH as i32);
+        assert_eq!(3, DnsProtocol::DoT as i32);
+        assert_eq!(4, DnsProtocol::DoQ as i32);
     }
 }

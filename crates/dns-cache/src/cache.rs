@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use dashmap::DashMap;
 use hickory_proto::rr::rdata::{A, AAAA, CNAME, MX, NS, NULL, PTR, SOA, TXT};
-use hickory_proto::rr::{Name, RData, Record, RecordData, RecordType};
+use hickory_proto::rr::{Name, RData, Record, RecordType};
 use hickory_proto::serialize::binary::{BinDecodable, BinDecoder, BinEncodable, BinEncoder};
 use quick_cache::sync::Cache as QuickCache;
 use serde::{Deserialize, Serialize};
@@ -131,11 +131,7 @@ impl DnsCacheEntry {
         let effective_ttl = ttl_policy.effective_ttl(self.original_ttl, self.is_negative);
         let elapsed_secs = elapsed.as_secs() as u32;
 
-        if elapsed_secs >= effective_ttl {
-            0
-        } else {
-            effective_ttl - elapsed_secs
-        }
+        effective_ttl.saturating_sub(elapsed_secs)
     }
 
     /// Check if entry can be served stale (RFC 8767)
@@ -337,6 +333,7 @@ pub struct DnsCache {
     /// Negative cache (separate for faster NXDOMAIN lookups)
     negative_cache: DashMap<DnsCacheKey, DnsCacheEntry>,
     /// Maximum cache size per shard
+    #[allow(dead_code)]
     max_size_per_shard: usize,
 }
 
@@ -403,10 +400,18 @@ impl DnsCache {
     }
 
     /// Create a new DNS cache with default settings
-    pub fn default() -> Self {
+    pub fn default_cache() -> Self {
         Self::new(1_000_000, 16, TtlPolicy::default())
     }
+}
 
+impl Default for DnsCache {
+    fn default() -> Self {
+        Self::default_cache()
+    }
+}
+
+impl DnsCache {
     /// Get shard index for a key
     fn shard_index(&self, key: &DnsCacheKey) -> usize {
         let mut hasher = DefaultHasher::new();
@@ -487,9 +492,7 @@ impl DnsCache {
         let shard_idx = self.shard_index(key);
         let shard = &self.shards[shard_idx];
 
-        let removed =
-            shard.cache.remove(key).is_some() || self.negative_cache.remove(key).is_some();
-        removed
+        shard.cache.remove(key).is_some() || self.negative_cache.remove(key).is_some()
     }
 
     /// Clear all caches
@@ -590,7 +593,7 @@ pub struct CacheSizeInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hickory_proto::rr::{Name, RecordType};
+    use hickory_proto::rr::RecordType;
     use std::net::Ipv4Addr;
 
     #[test]

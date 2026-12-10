@@ -1,11 +1,11 @@
 //! SANAD-DNS Command Line Interface
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use clap::{Parser, Subcommand};
 use reqwest::Client;
 use serde_json::Value;
 use std::time::Duration;
-use tracing::{error, info};
+use tracing::info;
 
 use config_engine::SanadConfig;
 
@@ -485,6 +485,7 @@ async fn cmd_client(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn cmd_query_log(
     client: &Client,
     api_url: &str,
@@ -578,12 +579,12 @@ async fn cmd_cache(
 }
 
 async fn cmd_resolve(
-    client: &Client,
-    api_url: &str,
-    headers: &reqwest::header::HeaderMap,
+    _client: &Client,
+    _api_url: &str,
+    _headers: &reqwest::header::HeaderMap,
     domain: String,
     qtype: String,
-    server: Option<String>,
+    _server: Option<String>,
 ) -> Result<()> {
     // This would be a direct DNS query, not via API
     info!("Resolving {} {}", domain, qtype);

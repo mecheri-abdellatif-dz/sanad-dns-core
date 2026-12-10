@@ -1,6 +1,6 @@
 //! DNS Processing Pipeline
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
 use hickory_proto::rr::RecordType;
 use std::sync::Arc;
@@ -19,7 +19,9 @@ pub struct Pipeline {
     filter_engine: Arc<FilterEngine>,
     cache: Arc<DnsCache>,
     resolver: Arc<DnsResolver>,
+    #[allow(dead_code)]
     query_logger: Arc<QueryLogger>,
+    #[allow(dead_code)]
     policy_engine: Arc<PolicyEngine>,
 }
 
@@ -125,9 +127,9 @@ impl Pipeline {
     async fn check_cache(
         &self,
         request: &Message,
-        context: &QueryContext,
+        _context: &QueryContext,
     ) -> Result<Option<Message>> {
-        let question = request.queries.iter().next();
+        let question = request.queries.first();
         if question.is_none() {
             return Ok(None);
         }
@@ -168,7 +170,7 @@ impl Pipeline {
         &self,
         request: &Message,
         _context: &QueryContext,
-        policy: &ClientPolicy,
+        _policy: &ClientPolicy,
     ) -> Result<Option<Message>> {
         for question in request.queries.iter() {
             let domain = question.name.to_string();
@@ -192,7 +194,7 @@ impl Pipeline {
     async fn apply_safe_search(
         &self,
         request: &Message,
-        context: &QueryContext,
+        _context: &QueryContext,
     ) -> Result<Option<Message>> {
         // Check if query is for a search engine domain
         for question in request.queries.iter() {
@@ -264,8 +266,8 @@ impl Pipeline {
     async fn post_resolution_filter(
         &self,
         response: &Message,
-        context: &QueryContext,
-        policy: &ClientPolicy,
+        _context: &QueryContext,
+        _policy: &ClientPolicy,
     ) -> Result<Option<Message>> {
         // Check CNAME targets
         for answer in response.answers.iter() {
@@ -287,7 +289,7 @@ impl Pipeline {
 
     /// Cache a successful response
     async fn cache_response(&self, request: &Message, response: &Message) -> Result<()> {
-        let question = request.queries.iter().next();
+        let question = request.queries.first();
         if question.is_none() {
             return Ok(());
         }
@@ -297,7 +299,7 @@ impl Pipeline {
             question.unwrap().query_type,
         );
 
-        let records: Vec<_> = response.answers.iter().cloned().collect();
+        let records: Vec<_> = response.answers.to_vec();
         if records.is_empty() {
             return Ok(());
         }
@@ -359,7 +361,6 @@ impl Pipeline {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use hickory_proto::op::Message;
 
     #[test]

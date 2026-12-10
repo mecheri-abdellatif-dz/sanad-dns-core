@@ -10,13 +10,10 @@ use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::finding::{Finding, FindingBuilder, ReproductionStatus};
+use super::finding::{Finding, FindingBuilder};
 use super::repository::DiagnosticRepository;
-use super::snapshot::{CpuSnapshot, DnsEngineSnapshot, MemorySnapshot, RuntimeSnapshot};
-use super::types::{
-    ComponentId, EffortLevel, Evidence, EvidenceType, FindingId, Recommendation,
-    RecommendationPriority, RiskLevel, SourceLocation,
-};
+use super::snapshot::RuntimeSnapshot;
+use super::types::{ComponentId, SourceLocation};
 
 /// Analyzer configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,7 +45,7 @@ impl Default for AnalyzerConfig {
 
 /// Performance baselines for comparison
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
-struct PerformanceBaselines {
+pub struct PerformanceBaselines {
     cpu_baseline: Option<f64>,
     memory_baseline: Option<f64>,
     cache_hit_rate_baseline: Option<f64>,
@@ -61,6 +58,7 @@ struct PerformanceBaselines {
 /// Diagnostic analyzer
 pub struct DiagnosticAnalyzer {
     config: AnalyzerConfig,
+    #[allow(dead_code)]
     repository: Arc<DiagnosticRepository>,
     baselines: Arc<RwLock<PerformanceBaselines>>,
 }
@@ -499,13 +497,10 @@ impl DiagnosticAnalyzer {
     /// Async runtime analyzer
     async fn analyze_async_runtime(
         &self,
-        snapshot: &RuntimeSnapshot,
-        report_id: Uuid,
+        _snapshot: &RuntimeSnapshot,
+        _report_id: Uuid,
     ) -> Result<Vec<Finding>> {
-        let mut findings = Vec::new();
-
-        // Check for tokio metrics if available
-        // This would require tokio-metrics or tokio-console integration
+        let findings = Vec::new();
 
         Ok(findings)
     }
@@ -552,10 +547,10 @@ impl DiagnosticAnalyzer {
     /// Security analyzer
     async fn analyze_security(
         &self,
-        snapshot: &RuntimeSnapshot,
-        report_id: Uuid,
+        _snapshot: &RuntimeSnapshot,
+        _report_id: Uuid,
     ) -> Result<Vec<Finding>> {
-        let mut findings = Vec::new();
+        let findings = Vec::new();
 
         Ok(findings)
     }
@@ -596,10 +591,10 @@ impl DiagnosticAnalyzer {
     /// Configuration analyzer
     async fn analyze_configuration(
         &self,
-        snapshot: &RuntimeSnapshot,
-        report_id: Uuid,
+        _snapshot: &RuntimeSnapshot,
+        _report_id: Uuid,
     ) -> Result<Vec<Finding>> {
-        let mut findings = Vec::new();
+        let findings = Vec::new();
 
         Ok(findings)
     }

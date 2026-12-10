@@ -2,11 +2,10 @@
 
 use anyhow::{Context, Result};
 use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
-use hickory_proto::rr::{DNSClass, Record, RecordType};
+use hickory_proto::rr::{Record, RecordType};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
-use tracing::{debug, warn};
 
 use crate::selection::UpstreamSelectionStrategy;
 use dns_cache::DnsCache;
@@ -77,7 +76,7 @@ impl Default for DnssecConfig {
 
 /// Resolver implementation
 pub struct Resolver {
-    config: ResolverConfig,
+    _config: ResolverConfig,
     upstream_pool: UpstreamPool,
     cache: Arc<DnsCache>,
     semaphore: Arc<Semaphore>,
@@ -126,7 +125,7 @@ impl Resolver {
         let upstream_pool = UpstreamPool::new(clients, config.strategy);
 
         Ok(Self {
-            config: config.clone(),
+            _config: config.clone(),
             upstream_pool,
             cache: config.cache.clone(),
             semaphore: Arc::new(Semaphore::new(config.max_concurrent)),
@@ -195,7 +194,7 @@ impl Resolver {
         // Cache successful responses
         if response.metadata.response_code == ResponseCode::NoError && !response.answers.is_empty()
         {
-            let records: Vec<Record> = response.answers.iter().cloned().collect();
+            let records: Vec<Record> = response.answers.to_vec();
             let ttl = records.iter().map(|r| r.ttl).min().unwrap_or(3600);
 
             let entry = dns_cache::DnsCacheEntry::new(

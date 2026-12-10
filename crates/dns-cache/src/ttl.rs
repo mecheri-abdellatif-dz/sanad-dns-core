@@ -4,8 +4,6 @@
 //! following DNS RFC standards and RFC 8767 (Serve-Stale).
 
 use std::time::{Duration, SystemTime};
-
-use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 /// TTL Entry representing a cached item with expiration
@@ -48,11 +46,7 @@ impl TtlEntry {
         let effective_ttl = policy.effective_ttl(self.ttl_seconds, self.is_negative);
         let elapsed_secs = elapsed.as_secs() as u32;
 
-        if elapsed_secs >= effective_ttl {
-            0
-        } else {
-            effective_ttl - elapsed_secs
-        }
+        effective_ttl.saturating_sub(elapsed_secs)
     }
 
     /// Get elapsed time since creation

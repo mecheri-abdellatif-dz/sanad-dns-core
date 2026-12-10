@@ -182,8 +182,7 @@ pub fn truncate_message(message: &mut Message, max_size: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hickory_proto::rr::{DNSClass, Name, RecordType};
-    use std::net::IpAddr;
+    use hickory_proto::rr::{DNSClass, RecordType};
 
     #[test]
     fn test_create_query() {
@@ -214,7 +213,7 @@ mod tests {
 
     #[test]
     fn test_extract_query() {
-        let mut msg = create_query(
+        let msg = create_query(
             1234,
             "example.com".parse().unwrap(),
             RecordType::AAAA,

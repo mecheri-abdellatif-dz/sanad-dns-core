@@ -25,8 +25,11 @@ pub struct ToolContext {
 
 /// Tool registry
 pub struct ToolRegistry {
+    #[allow(dead_code)]
     engine: Arc<crate::SanadDnsEngine>,
+    #[allow(dead_code)]
     auth: Arc<AuthManager>,
+    #[allow(dead_code)]
     audit: Arc<AuditLogger>,
     enable_write_tools: bool,
     require_user_consent: bool,
@@ -36,6 +39,7 @@ pub struct ToolRegistry {
 struct ToolEntry {
     name: String,
     description: String,
+    #[allow(dead_code)]
     is_write: bool,
 }
 
@@ -77,7 +81,7 @@ impl ToolRegistry {
     pub async fn call_tool(
         &self,
         name: &str,
-        arguments: Value,
+        _arguments: Value,
         session: Option<Session>,
     ) -> anyhow::Result<ToolResult> {
         let is_write = name.starts_with("write_")

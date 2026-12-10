@@ -1,12 +1,11 @@
 //! Query Logger Implementation
 
-use anyhow::{Context, Result};
-use chrono::{DateTime, Utc};
+use anyhow::Result;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-use tracing::{debug, info, warn};
+use tracing::{info, warn};
 
 use crate::query::{QueryLogEntry, QueryLogParams};
 use crate::storage::QueryLogStorage;
@@ -18,7 +17,7 @@ pub struct QueryLogger {
     config: QueryLogConfig,
     storage: Arc<QueryLogStorage>,
     tx: mpsc::UnboundedSender<QueryLogEntry>,
-    worker_handle: Option<JoinHandle<()>>,
+    _worker_handle: Option<JoinHandle<()>>,
     stats: Arc<QueryLogStatsInner>,
 }
 
@@ -37,17 +36,15 @@ impl QueryLogger {
         let (tx, rx) = mpsc::unbounded_channel();
         let stats = Arc::new(QueryLogStatsInner::default());
 
+        // Start background worker and retain its handle with the logger.
+        let worker_handle = Self::start_worker(storage.clone(), rx, stats.clone());
         let logger = Arc::new(Self {
             config,
-            storage: storage.clone(),
+            storage,
             tx,
-            worker_handle: None,
-            stats: stats.clone(),
+            _worker_handle: Some(worker_handle),
+            stats,
         });
-
-        // Start background worker
-        let worker_handle = Self::start_worker(storage, rx, stats);
-        // Note: In real implementation, store worker_handle
 
         info!("Query logger initialized");
         Ok(logger)
@@ -56,7 +53,7 @@ impl QueryLogger {
     fn start_worker(
         storage: Arc<QueryLogStorage>,
         mut rx: mpsc::UnboundedReceiver<QueryLogEntry>,
-        stats: Arc<QueryLogStatsInner>,
+        _stats: Arc<QueryLogStatsInner>,
     ) -> JoinHandle<()> {
         tokio::spawn(async move {
             let mut batch = Vec::new();
@@ -164,7 +161,7 @@ impl QueryLogger {
     }
 
     /// Reload configuration
-    pub async fn reload(&self, config: QueryLogConfig) -> Result<()> {
+    pub async fn reload(&self, _config: QueryLogConfig) -> Result<()> {
         // In real implementation, would reload storage
         Ok(())
     }

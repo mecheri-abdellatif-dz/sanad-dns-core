@@ -4,7 +4,6 @@ use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use csv::Writer;
 use std::path::Path;
-use std::sync::Arc;
 use tokio::fs;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::RwLock;
@@ -95,7 +94,7 @@ impl QueryLogStorage {
         }
 
         let size_guard = self.current_size.read().await;
-        if *size_guard >= self.config.max_size_mb as u64 * 1024 * 1024 {
+        if *size_guard >= self.config.max_size_mb * 1024 * 1024 {
             drop(size_guard);
             self.rotate().await?;
         }
@@ -146,7 +145,7 @@ impl QueryLogStorage {
         }
 
         // Sort by modification time (newest first)
-        files.sort_by(|a, b| b.1.cmp(&a.1));
+        files.sort_by_key(|file| std::cmp::Reverse(file.1));
 
         // Remove old files beyond retention
         if files.len() > self.config.retention_days as usize {
@@ -187,7 +186,7 @@ impl QueryLogStorage {
         }
 
         // Sort by timestamp (newest first)
-        entries.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        entries.sort_by_key(|a| std::cmp::Reverse(a.timestamp));
 
         // Apply pagination
         let offset = params.offset.unwrap_or(0);
@@ -245,7 +244,7 @@ impl QueryLogStorage {
         let entries = self.query(params).await?;
 
         let mut writer = Writer::from_writer(vec![]);
-        writer.write_record(&[
+        writer.write_record([
             "timestamp",
             "client_ip",
             "domain",
@@ -258,7 +257,7 @@ impl QueryLogStorage {
         ])?;
 
         for entry in entries {
-            writer.write_record(&[
+            writer.write_record([
                 &entry.timestamp.to_rfc3339(),
                 &entry.client_ip,
                 &entry.domain,
@@ -279,11 +278,8 @@ impl QueryLogStorage {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn test_storage_creation() {
-        // Just verify types
-        assert!(true);
+        // Just verify types compile
     }
 }

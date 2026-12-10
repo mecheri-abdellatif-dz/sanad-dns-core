@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::Result;
 use chrono::{DateTime, Utc};
@@ -14,10 +13,7 @@ use super::collector::{CollectorConfig, DnsEngineMetrics, MetricsCollector};
 use super::finding::Finding;
 use super::repository::{DiagnosticReport, DiagnosticRepository, RepositoryConfig};
 use super::snapshot::RuntimeSnapshot;
-use super::types::{
-    ComponentMap, FindingsFilter, InvestigationPackage, ReproductionInfo, ToolResult,
-    TruncationInfo,
-};
+use super::types::{FindingsFilter, ToolResult, TruncationInfo};
 
 /// Diagnostic engine configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -99,6 +95,7 @@ impl DiagnosticEngine {
     }
 
     /// Start the diagnostic engine
+    #[allow(clippy::await_holding_lock)]
     pub async fn start(&self) -> Result<()> {
         let mut running = self.running.write();
         if *running {
@@ -114,6 +111,7 @@ impl DiagnosticEngine {
     }
 
     /// Stop the diagnostic engine
+    #[allow(clippy::await_holding_lock)]
     pub async fn stop(&self) -> Result<()> {
         let mut running = self.running.write();
         *running = false;
@@ -174,9 +172,7 @@ impl DiagnosticEngine {
 
         let overall = if critical > 0 {
             super::HealthStatus::Critical
-        } else if high > 0 {
-            super::HealthStatus::Degraded
-        } else if medium > 0 || low > 0 {
+        } else if high > 0 || medium > 0 || low > 0 {
             super::HealthStatus::Degraded
         } else {
             super::HealthStatus::Healthy
@@ -289,9 +285,7 @@ impl DiagnosticEngine {
             finding_id,
             finding: Box::new(finding.clone()),
             evidence,
-            component_map: component_map
-                .data
-                .unwrap_or_else(|| super::types::ComponentMap::default()),
+            component_map: component_map.data.unwrap_or_default(),
             related_findings: finding.related_findings,
             runtime_snapshot: snapshot.data,
             reproduction_info: super::types::ReproductionInfo {
