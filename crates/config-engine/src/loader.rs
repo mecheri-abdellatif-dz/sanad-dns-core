@@ -4,13 +4,12 @@
 //! Supports AdGuardHome.yaml migration format.
 
 use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::collections::HashMap;
-use std::net::IpAddr;
 use tokio::fs;
 
 use crate::config::*;
-use crate::{ConfigError, SanadConfig};
+use crate::SanadConfig;
 
 pub struct ConfigLoader {
     pub config_path: Option<String>,
@@ -169,8 +168,7 @@ impl ConfigLoader {
                 .rules
                 .unwrap_or_default()
                 .into_iter()
-                .map(|r| self.parse_filter_rule(&r))
-                .filter_map(|r| r)
+                .filter_map(|r| self.parse_filter_rule(&r))
                 .collect(),
             filter_lists: Vec::new(),
             allow_lists: Vec::new(),
@@ -193,9 +191,9 @@ impl ConfigLoader {
             return None;
         }
 
-        let (rule_type, action, pattern) = if rule.starts_with("@@") {
+        let (rule_type, action, pattern) = if let Some(stripped) = rule.strip_prefix("@@") {
             // Exception rule
-            let pattern = rule[2..].trim();
+            let pattern = stripped.trim();
             (
                 FilterRuleType::Domain,
                 FilterAction::Allow,

@@ -4,7 +4,7 @@
 
 use anyhow::{Context, Result};
 use regex::Regex;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::path::Path;
 
 use crate::config::*;

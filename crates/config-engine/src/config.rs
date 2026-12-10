@@ -4,10 +4,10 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 
 /// Main SANAD-DNS configuration structure
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SanadConfig {
     #[serde(default)]
@@ -34,25 +34,6 @@ pub struct SanadConfig {
     pub http: HttpConfig,
     #[serde(default)]
     pub http3: Http3Config,
-}
-
-impl Default for SanadConfig {
-    fn default() -> Self {
-        Self {
-            dns: DnsConfig::default(),
-            filtering: FilteringConfig::default(),
-            query_log: QueryLogConfig::default(),
-            statistics: StatisticsConfig::default(),
-            clients: Vec::new(),
-            blocked_services: Vec::new(),
-            safe_search: SafeSearchConfig::default(),
-            parental_control: ParentalControlConfig::default(),
-            dhcp: DhcpConfig::default(),
-            tls: TlsConfig::default(),
-            http: HttpConfig::default(),
-            http3: Http3Config::default(),
-        }
-    }
 }
 
 /// DNS Server Configuration

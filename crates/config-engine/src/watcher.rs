@@ -3,19 +3,19 @@
 //! Watches configuration file changes and triggers reload.
 
 use anyhow::Result;
-use std::path::Path;
 use std::time::Duration;
 use tokio::fs;
 use tokio::sync::broadcast;
 use tracing::{error, info, warn};
 
-use crate::{ConfigError, ConfigLoader, ConfigValidator, SanadConfig};
+use crate::{ConfigLoader, ConfigValidator, SanadConfig};
 
 pub struct ConfigWatcher {
     config_path: String,
     loader: ConfigLoader,
     validator: ConfigValidator,
     reload_tx: broadcast::Sender<SanadConfig>,
+    #[allow(dead_code)]
     reload_rx: broadcast::Receiver<SanadConfig>,
     debounce_ms: u64,
 }
