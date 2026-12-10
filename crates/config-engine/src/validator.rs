@@ -233,16 +233,13 @@ impl ConfigValidator {
                             .parse::<IpAddr>()
                             .with_context(|| format!("invalid IP address: {}", id.value))?;
                     }
-                    ClientIdentifierType::Mac => {
-                        if !self.is_valid_mac(&id.value) {
-                            return Err(ConfigError::InvalidValue(format!(
-                                "invalid MAC address: {}",
-                                id.value
-                            ))
-                            .into());
-                        }
+                    ClientIdentifierType::Mac if !self.is_valid_mac(&id.value) => {
+                        return Err(ConfigError::InvalidValue(format!(
+                            "invalid MAC address: {}",
+                            id.value
+                        ))
+                        .into());
                     }
-                    _ => {}
                 }
             }
 
