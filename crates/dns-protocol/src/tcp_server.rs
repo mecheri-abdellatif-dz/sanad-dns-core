@@ -12,9 +12,7 @@ use tracing::{error, info, warn};
 
 use crate::codec::DnsTcpCodec;
 use crate::dns_message::{is_valid_query, parse_message, serialize_message};
-use crate::{
-    build_error_response, DnsProtocol, DnsRequest, DnsResponse, DnsServer, RequestHandler,
-};
+use crate::{build_error_response, DnsProtocol, DnsRequest, DnsServer, RequestHandler};
 
 /// TCP Server configuration
 #[derive(Debug, Clone)]
@@ -136,12 +134,11 @@ async fn handle_connection(
     config: TcpServerConfig,
 ) -> Result<()> {
     // Set timeouts
-    if let Some(keepalive) = config.keepalive {
+    if config.keepalive.is_some() {
         let _ = stream.set_nodelay(true);
     }
 
     let mut buf = vec![0u8; config.max_packet_size];
-    let codec = DnsTcpCodec;
 
     loop {
         // Read length prefix

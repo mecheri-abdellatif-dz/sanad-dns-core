@@ -179,7 +179,7 @@ impl UpstreamClient {
             .config
             .tls_config
             .clone()
-            .unwrap_or_else(|| Self::default_tls_config());
+            .unwrap_or_else(Self::default_tls_config);
 
         let connector = TlsConnector::from(Arc::new(Self::build_tokio_rustls_config()));
         self.tcp_connector = Some(connector);
@@ -206,7 +206,7 @@ impl UpstreamClient {
             .tls_config
             .as_ref()
             .cloned()
-            .unwrap_or_else(|| Self::default_tls_config());
+            .unwrap_or_else(Self::default_tls_config);
 
         // quinn 0.11 with rustls-aws-lc-rs: use QuicClientConfig
         let crypto = quinn::crypto::rustls::QuicClientConfig::try_from(tls_config)
@@ -654,10 +654,8 @@ impl UpstreamPool {
         let futures: Vec<_> = self.clients.iter().map(|c| c.query(request)).collect();
 
         let results = join_all(futures).await;
-        for result in results {
-            if let Ok(r) = result {
-                return Ok(r);
-            }
+        for result in results.into_iter().flatten() {
+            return Ok(result);
         }
         Err(anyhow::anyhow!("All upstreams failed"))
     }

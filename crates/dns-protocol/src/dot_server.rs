@@ -12,11 +12,8 @@ use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::TlsAcceptor;
 use tracing::{debug, error, info, warn};
 
-use crate::codec::DnsDotCodec;
 use crate::dns_message::{is_valid_query, parse_message, serialize_message};
-use crate::{
-    build_error_response, DnsProtocol, DnsRequest, DnsResponse, DnsServer, RequestHandler,
-};
+use crate::{build_error_response, DnsProtocol, DnsRequest, DnsServer, RequestHandler};
 
 /// DoT Server configuration
 #[derive(Debug, Clone)]

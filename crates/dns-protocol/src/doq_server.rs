@@ -11,10 +11,8 @@ use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
 
 use crate::codec::DnsDoqCodec;
-use crate::dns_message::{is_valid_query, parse_message};
-use crate::{
-    build_error_response, DnsProtocol, DnsRequest, DnsResponse, DnsServer, RequestHandler,
-};
+use crate::dns_message::is_valid_query;
+use crate::{build_error_response, DnsProtocol, DnsRequest, DnsServer, RequestHandler};
 use hickory_proto::op::ResponseCode;
 
 /// DoQ Server configuration

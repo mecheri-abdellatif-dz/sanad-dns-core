@@ -157,23 +157,21 @@ pub fn truncate_message(message: &mut Message, max_size: usize) -> bool {
 
     // Truncate by removing records from additional, then authority, then answer
     while data.len() > max_size {
-        let mut removed = false;
-
-        if !message.additionals.is_empty() {
+        let truncated = if !message.additionals.is_empty() {
             message.additionals.pop();
-            removed = true;
+            true
         } else if !message.authorities.is_empty() {
             message.authorities.pop();
-            removed = true;
+            true
         } else if !message.answers.is_empty() {
             message.answers.pop();
-            removed = true;
+            true
         } else {
             break;
-        }
+        };
 
         data = serialize_message(message).unwrap_or_default();
-        if removed {
+        if truncated {
             message.metadata.truncation = true;
         }
     }

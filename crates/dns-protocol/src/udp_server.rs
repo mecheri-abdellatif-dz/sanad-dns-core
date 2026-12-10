@@ -11,9 +11,7 @@ use tracing::{error, info, warn};
 
 use crate::codec::DnsUdpCodec;
 use crate::dns_message::is_valid_query;
-use crate::{
-    build_error_response, DnsProtocol, DnsRequest, DnsResponse, DnsServer, RequestHandler,
-};
+use crate::{build_error_response, DnsProtocol, DnsRequest, DnsServer, RequestHandler};
 use hickory_proto::op::ResponseCode;
 
 /// UDP Server configuration
@@ -68,10 +66,8 @@ impl DnsServer for UdpServer {
         let (shutdown_tx, mut shutdown_rx) = tokio::sync::oneshot::channel();
         self.shutdown_tx = Some(shutdown_tx);
 
-        let socket_clone = socket.clone();
         let handle = tokio::spawn(async move {
             let mut buf = vec![0u8; config.max_packet_size];
-            let mut codec = DnsUdpCodec;
 
             loop {
                 tokio::select! {
@@ -85,9 +81,8 @@ impl DnsServer for UdpServer {
                                 let data = &buf[..len];
 
                                 // Parse message
-                                let mut codec = DnsUdpCodec;
                                 let mut bytes = bytes::BytesMut::from(data);
-                                let request_msg = match codec.decode(&mut bytes) {
+                                let request_msg = match DnsUdpCodec.decode(&mut bytes) {
                                     Ok(Some(msg)) => msg,
                                     Ok(None) => continue,
                                     Err(e) => {
