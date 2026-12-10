@@ -31,6 +31,28 @@ pub struct UpstreamStats {
     pub avg_latency_ms: f64,
 }
 
+impl UpstreamStats {
+    pub fn record_success(&mut self, latency_ms: u64) {
+        self.queries += 1;
+        self.successes += 1;
+        self.total_latency_ms += latency_ms;
+        self.avg_latency_ms = self.total_latency_ms as f64 / self.successes as f64;
+    }
+
+    pub fn record_failure(&mut self) {
+        self.queries += 1;
+        self.failures += 1;
+    }
+
+    pub fn success_rate(&self) -> f64 {
+        if self.queries == 0 {
+            1.0
+        } else {
+            self.successes as f64 / self.queries as f64
+        }
+    }
+}
+
 impl UpstreamClient {
     pub fn new(config: UpstreamConfig, client: Arc<ProtoUpstreamClient>) -> Self {
         Self {

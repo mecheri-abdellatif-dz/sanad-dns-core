@@ -91,5 +91,12 @@ pub fn create_routes(state: crate::models::ApiState) -> Router {
         // System
         .route("/system/restart", post(handlers::restart_server))
         .route("/system/shutdown", post(handlers::shutdown_server))
+        
+        // Diagnostics
+        .route("/diagnostics/status", get(handlers::get_diagnostics_status))
+        .route("/diagnostics/findings", get(handlers::get_diagnostics_findings))
+        .route("/diagnostics/run", post(handlers::post_diagnostics_run))
+        .route("/diagnostics/hotspots", get(handlers::get_diagnostics_hotspots))
+        .route("/diagnostics/investigation/:finding_id", get(handlers::get_diagnostics_investigation))
         .with_state(state)
 }

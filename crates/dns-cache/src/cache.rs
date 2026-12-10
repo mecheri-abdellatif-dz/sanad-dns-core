@@ -351,8 +351,10 @@ struct CacheShard {
 
 impl CacheShard {
     fn new(max_size: usize) -> Self {
+        // Weight capacity: estimate ~1KB per entry average
+        let weight_capacity = (max_size as u64) * 1024;
         Self {
-            cache: QuickCache::with_weighter(max_size, 0, CacheEntryWeighter),
+            cache: QuickCache::with_weighter(max_size, weight_capacity, CacheEntryWeighter),
             max_size,
         }
     }
@@ -588,10 +590,10 @@ mod tests {
     fn test_ttl_policy() {
         let policy = TtlPolicy::default();
 
-        // Positive response
-        assert_eq!(policy.effective_ttl(3600, false), 3600);
-        assert_eq!(policy.effective_ttl(10, false), policy.min_ttl);
-        assert_eq!(policy.effective_ttl(100000, false), policy.max_ttl);
+        // Positive response - respect_authoritative is true in default
+        assert_eq!(policy.effective_ttl(3600, false), 3600); // within range
+        assert_eq!(policy.effective_ttl(0, false), policy.min_ttl); // below min -> clamped to min
+        assert_eq!(policy.effective_ttl(100000, false), policy.max_ttl); // above max -> clamped to max
 
         // Negative response
         assert_eq!(policy.effective_ttl(0, true), policy.negative_ttl);
@@ -764,9 +766,9 @@ mod tests {
     fn test_cached_record_roundtrip() {
         use hickory_proto::rr::{RData, Record};
 
-        // Create a test record
+        // Create a test record with absolute name (trailing dot)
         let record = Record::from_rdata(
-            "example.com".parse().unwrap(),
+            "example.com.".parse().unwrap(),
             3600,
             RData::A(A(Ipv4Addr::new(192, 0, 2, 1))),
         );
@@ -777,6 +779,7 @@ mod tests {
         // Convert back
         let decoded = cached.to_record();
 
+        // Name should preserve trailing dot for absolute names
         assert_eq!(decoded.name.to_string(), "example.com.");
         assert_eq!(decoded.record_type(), RecordType::A);
         assert_eq!(decoded.ttl, 3600);

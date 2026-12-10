@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use config_engine::SanadConfig;
 use dns_engine::SanadDnsEngine;
 use dns_cache::DnsCache;
+use diagnostic_engine::DiagnosticEngine;
 use filter_index::FilterEngine;
 use policy_engine::PolicyEngine;
 use query_logger::QueryLogger;
@@ -18,6 +19,7 @@ pub struct ApiState {
     pub filter_engine: Arc<FilterEngine>,
     pub policy_engine: Arc<PolicyEngine>,
     pub query_logger: Arc<QueryLogger>,
+    pub diagnostic: Option<Arc<DiagnosticEngine>>,
 }
 
 /// Standard API response

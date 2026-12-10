@@ -20,7 +20,12 @@ filter-parser = { path = "../filter-parser" }
 config-engine = { path = "../config-engine" }
 policy-engine = { path = "../policy-engine" }
 query-logger = { path = "../query-logger" }
+diagnostic-engine = { path = "../diagnostic-engine", optional = true }
 arc-swap = { workspace = true }
 parking_lot = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 async-trait = { workspace = true }
+
+[features]
+default = []
+diagnostics = ["diagnostic-engine"]

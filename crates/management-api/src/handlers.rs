@@ -6,7 +6,9 @@ use axum::{
     response::Json as ResponseJson,
 };
 use serde_json::Value;
+use std::collections::HashMap;
 use std::sync::Arc;
+use uuid::Uuid;
 
 use crate::models::{ApiState, ApiResponse, PaginatedResponse, StatsResponse, HealthResponse};
 
@@ -719,6 +721,238 @@ pub async fn restart_server(State(_state): State<ApiState>) -> ResponseJson<ApiR
 pub async fn shutdown_server(State(_state): State<ApiState>) -> ResponseJson<ApiResponse<()>> {
     // Would trigger shutdown
     ResponseJson(ApiResponse::ok(()))
+}
+
+// ============================================================================
+// Diagnostics handlers
+// ============================================================================
+
+/// Get system diagnostic status
+pub async fn get_diagnostics_status(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<Value>> {
+    let diagnostic = match state.diagnostic.as_ref() {
+        Some(d) => d,
+        None => {
+            return ResponseJson(ApiResponse::err(
+                "diagnostics not enabled".to_string(),
+            ))
+        }
+    };
+    let result: diagnostic_engine::ToolResult<diagnostic_engine::SystemStatus> =
+        diagnostic.get_status().await;
+    match result.data {
+        Some(data) => ResponseJson(ApiResponse::ok(serde_json::to_value(data).unwrap())),
+        None => ResponseJson(ApiResponse::err(
+            result.error.unwrap_or_else(|| "no status data".to_string()),
+        )),
+    }
+}
+
+/// Parse a comma-separated list of severity strings into Vec<Severity>.
+fn parse_severities(value: &str) -> Option<Vec<diagnostic_engine::Severity>> {
+    let mut out = Vec::new();
+    for part in value.split(',') {
+        let s = part.trim();
+        let sev = match s {
+            "info" => diagnostic_engine::Severity::Info,
+            "low" => diagnostic_engine::Severity::Low,
+            "medium" => diagnostic_engine::Severity::Medium,
+            "high" => diagnostic_engine::Severity::High,
+            "critical" => diagnostic_engine::Severity::Critical,
+            _ => return None,
+        };
+        out.push(sev);
+    }
+    if out.is_empty() { None } else { Some(out) }
+}
+
+/// Parse a comma-separated list of category strings into Vec<Category>.
+fn parse_categories(value: &str) -> Option<Vec<diagnostic_engine::Category>> {
+    let mut out = Vec::new();
+    for part in value.split(',') {
+        let s = part.trim();
+        let cat = match s {
+            "performance" => diagnostic_engine::Category::Performance,
+            "memory" => diagnostic_engine::Category::Memory,
+            "cpu" => diagnostic_engine::Category::Cpu,
+            "network" => diagnostic_engine::Category::Network,
+            "dns_pipeline" => diagnostic_engine::Category::DnsPipeline,
+            "cache" => diagnostic_engine::Category::Cache,
+            "security" => diagnostic_engine::Category::Security,
+            "reliability" => diagnostic_engine::Category::Reliability,
+            "configuration" => diagnostic_engine::Category::Configuration,
+            "dependency" => diagnostic_engine::Category::Dependency,
+            "async_runtime" => diagnostic_engine::Category::AsyncRuntime,
+            "lock_contention" => diagnostic_engine::Category::LockContention,
+            "storage" => diagnostic_engine::Category::Storage,
+            _ => return None,
+        };
+        out.push(cat);
+    }
+    if out.is_empty() { None } else { Some(out) }
+}
+
+/// Get diagnostic findings (optionally filtered by severity/category)
+pub async fn get_diagnostics_findings(
+    State(state): State<ApiState>,
+    Query(params): Query<HashMap<String, String>>,
+) -> ResponseJson<ApiResponse<Value>> {
+    let diagnostic = match state.diagnostic.as_ref() {
+        Some(d) => d,
+        None => {
+            return ResponseJson(ApiResponse::err(
+                "diagnostics not enabled".to_string(),
+            ))
+        }
+    };
+
+    let mut filter = diagnostic_engine::FindingsFilter {
+        severity: None,
+        category: None,
+        component: None,
+        confidence_min: None,
+        since: None,
+        until: None,
+        resolved: None,
+        limit: None,
+        cursor: None,
+    };
+
+    if let Some(sev_str) = params.get("severity") {
+        match parse_severities(sev_str) {
+            Some(sev) => filter.severity = Some(sev),
+            None => {
+                return ResponseJson(ApiResponse::err(
+                    format!("invalid severity value: {sev_str}"),
+                ))
+            }
+        }
+    }
+
+    if let Some(cat_str) = params.get("category") {
+        match parse_categories(cat_str) {
+            Some(cat) => filter.category = Some(cat),
+            None => {
+                return ResponseJson(ApiResponse::err(
+                    format!("invalid category value: {cat_str}"),
+                ))
+            }
+        }
+    }
+
+    if let Some(comp) = params.get("component") {
+        filter.component = Some(comp.clone());
+    }
+
+    if let Some(limit_str) = params.get("limit") {
+        match limit_str.parse::<usize>() {
+            Ok(limit) => filter.limit = Some(limit),
+            Err(_) => {
+                return ResponseJson(ApiResponse::err(
+                    format!("invalid limit value: {limit_str}"),
+                ))
+            }
+        }
+    }
+
+    let result: diagnostic_engine::ToolResult<Vec<diagnostic_engine::Finding>> =
+        diagnostic.list_findings(filter);
+    match result.data {
+        Some(data) => ResponseJson(ApiResponse::ok(
+            serde_json::to_value(&data).unwrap(),
+        )),
+        None => ResponseJson(ApiResponse::err(
+            result.error.unwrap_or_else(|| "no findings data".to_string()),
+        )),
+    }
+}
+
+/// Run a full diagnostic scan
+pub async fn post_diagnostics_run(
+    State(state): State<ApiState>,
+) -> ResponseJson<ApiResponse<Value>> {
+    let diagnostic = match state.diagnostic.as_ref() {
+        Some(d) => d,
+        None => {
+            return ResponseJson(ApiResponse::err(
+                "diagnostics not enabled".to_string(),
+            ))
+        }
+    };
+
+    let run = diagnostic.run_diagnostic().await;
+    match run {
+        Ok(run_data) => ResponseJson(ApiResponse::ok(
+            serde_json::to_value(&run_data).unwrap(),
+        )),
+        Err(e) => ResponseJson(ApiResponse::err(e.to_string())),
+    }
+}
+
+/// Get diagnostic hotspots (top findings)
+pub async fn get_diagnostics_hotspots(
+    State(state): State<ApiState>,
+    Query(params): Query<HashMap<String, String>>,
+) -> ResponseJson<ApiResponse<Value>> {
+    let diagnostic = match state.diagnostic.as_ref() {
+        Some(d) => d,
+        None => {
+            return ResponseJson(ApiResponse::err(
+                "diagnostics not enabled".to_string(),
+            ))
+        }
+    };
+
+    let limit = params
+        .get("limit")
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(10);
+
+    let result: diagnostic_engine::ToolResult<Vec<diagnostic_engine::Finding>> =
+        diagnostic.get_hotspots(limit);
+    match result.data {
+        Some(data) => ResponseJson(ApiResponse::ok(
+            serde_json::to_value(&data).unwrap(),
+        )),
+        None => ResponseJson(ApiResponse::err(
+            result.error.unwrap_or_else(|| "no hotspots data".to_string()),
+        )),
+    }
+}
+
+/// Get investigation context for a specific finding
+pub async fn get_diagnostics_investigation(
+    State(state): State<ApiState>,
+    Path(finding_id): Path<String>,
+) -> ResponseJson<ApiResponse<Value>> {
+    let diagnostic = match state.diagnostic.as_ref() {
+        Some(d) => d,
+        None => {
+            return ResponseJson(ApiResponse::err(
+                "diagnostics not enabled".to_string(),
+            ))
+        }
+    };
+
+    let uuid = match Uuid::parse_str(&finding_id) {
+        Ok(u) => u,
+        Err(_) => {
+            return ResponseJson(ApiResponse::err("invalid finding_id".to_string()))
+        }
+    };
+
+    let finding_id = diagnostic_engine::FindingId(uuid);
+    let result: diagnostic_engine::ToolResult<diagnostic_engine::InvestigationPackage> =
+        diagnostic.get_investigation_context(finding_id);
+    match result.data {
+        Some(data) => ResponseJson(ApiResponse::ok(
+            serde_json::to_value(&data).unwrap(),
+        )),
+        None => ResponseJson(ApiResponse::err(
+            result.error.unwrap_or_else(|| "no investigation data".to_string()),
+        )),
+    }
 }
 
 /// Parse filter rule type from string

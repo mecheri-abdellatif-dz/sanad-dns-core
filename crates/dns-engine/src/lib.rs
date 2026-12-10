@@ -28,16 +28,38 @@ use filter_index::FilterEngine;
 use policy_engine::PolicyEngine;
 use query_logger::QueryLogger;
 
+#[cfg(feature = "diagnostics")]
+use diagnostic_engine::{DiagnosticEngine, DiagnosticConfig};
+use diagnostic_engine::collector::DnsEngineMetrics;
+
 /// Main DNS Engine that coordinates all components
 pub struct SanadDnsEngine {
-    engine: DnsEngine,
+    engine: Arc<DnsEngine>,
+    #[cfg(feature = "diagnostics")]
+    diagnostic: Option<Arc<DiagnosticEngine>>,
 }
 
 impl SanadDnsEngine {
     /// Create a new DNS engine from configuration
     pub async fn new(config: config_engine::SanadConfig) -> Result<Self> {
-        let engine = DnsEngine::new(config).await?;
-        Ok(Self { engine })
+        let engine = Arc::new(DnsEngine::new(config).await?);
+        Ok(Self { 
+            engine,
+            #[cfg(feature = "diagnostics")]
+            diagnostic: None,
+        })
+    }
+    
+    /// Create a new DNS engine with diagnostics
+    #[cfg(feature = "diagnostics")]
+    pub async fn new_with_diagnostics(config: config_engine::SanadConfig, diagnostic_config: DiagnosticConfig) -> Result<Self> {
+        let engine = Arc::new(DnsEngine::new(config).await?);
+        let diagnostic = Arc::new(DiagnosticEngine::new(diagnostic_config, Some(engine.clone() as Arc<dyn DnsEngineMetrics>)));
+        diagnostic.start().await?;
+        Ok(Self { 
+            engine,
+            diagnostic: Some(diagnostic),
+        })
     }
     
     /// Process a DNS query
@@ -73,6 +95,12 @@ impl SanadDnsEngine {
     /// Get the query logger
     pub fn query_logger(&self) -> Arc<QueryLogger> {
         self.engine.query_logger()
+    }
+
+    /// Get the diagnostic engine (if enabled)
+    #[cfg(feature = "diagnostics")]
+    pub fn diagnostic(&self) -> Option<&Arc<DiagnosticEngine>> {
+        self.diagnostic.as_ref()
     }
 }
 
@@ -151,6 +179,55 @@ pub enum QueryResult {
     Rewritten(Message),
     /// Query resulted in an error
     Error(hickory_proto::op::ResponseCode),
+}
+
+// Diagnostic engine integration
+#[cfg(feature = "diagnostics")]
+mod diagnostics_integration {
+    use super::*;
+    use diagnostic_engine::{DnsEngineSnapshot, DnsEngineMetrics};
+    use dns_cache::CacheStatsSnapshot;
+    use filter_index::FilterStats;
+    
+    impl DnsEngineMetrics for DnsEngine {
+        fn get_engine_stats(&self) -> DnsEngineSnapshot {
+            let stats = self.stats();
+            let cache_stats = self.cache().stats();
+            let filter_stats = self.filter_engine().stats();
+            
+            DnsEngineSnapshot {
+                total_queries: stats.total_queries,
+                blocked: stats.blocked,
+                allowed: stats.allowed,
+                cache_hits: stats.cache_hits,
+                cache_misses: stats.cache_misses,
+                upstream_queries: stats.upstream_queries,
+                upstream_failures: stats.upstream_failures,
+                dnssec_validations: stats.dnssec_validations,
+                dnssec_failures: stats.dnssec_failures,
+                avg_latency_ms: stats.avg_latency_ms,
+                cache: diagnostic_engine::snapshot::CacheSnapshot {
+                    hits: cache_stats.hits,
+                    misses: cache_stats.misses,
+                    insertions: cache_stats.insertions,
+                    evictions: cache_stats.evictions,
+                    negative_hits: cache_stats.negative_hits,
+                    stale_served: cache_stats.stale_served,
+                    total_entries: cache_stats.total_entries,
+                    hit_rate: cache_stats.hit_rate,
+                    memory_usage_bytes: 0,
+                },
+                filter: diagnostic_engine::snapshot::FilterSnapshot {
+                    total_rules: filter_stats.total_rules,
+                    exact_domains: filter_stats.exact_domains,
+                    suffix_rules: filter_stats.suffix_rules,
+                    regex_rules: filter_stats.compiled_matchers,
+                    memory_usage_bytes: filter_stats.fuse_bytes as u64,
+                },
+                upstream: Vec::new(),
+            }
+        }
+    }
 }
 
 #[cfg(test)]

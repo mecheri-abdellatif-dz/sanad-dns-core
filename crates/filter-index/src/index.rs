@@ -245,6 +245,16 @@ impl FilterEngine {
     pub fn stats(&self) -> FilterStats {
         self.index.stats()
     }
+
+    /// Dynamically add a single filtering rule (used by MCP write tools).
+    pub fn add_rule(&self, line: &str) -> Result<()> {
+        self.index.add_rule(line)
+    }
+
+    /// Dynamically remove a single filtering rule by pattern (used by MCP write tools).
+    pub fn remove_rule(&self, pattern: &str) -> Result<bool> {
+        self.index.remove_rule(pattern)
+    }
 }
 
 #[cfg(test)]

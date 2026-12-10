@@ -16,6 +16,7 @@ members = [
     "crates/query-logger",
     "crates/sanad-android",
     "crates/sanad-mcp",
+    "crates/diagnostic-engine",
 ]
 
 [workspace.package]
@@ -82,3 +83,8 @@ webpki-roots = "0.25"
 pki-types = "1"
 tower = { version = "0.4", features = ["full"] }
 tower-http = { version = "0.6", features = ["cors", "trace", "fs"] }
+dashmap = "6.1"
+sysinfo = "0.30"
+chrono = { version = "0.4", features = ["serde"] }
+schemars = { version = "0.8", features = ["uuid"] }
+num_cpus = "1"

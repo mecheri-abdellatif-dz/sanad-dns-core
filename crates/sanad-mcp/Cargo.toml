@@ -25,12 +25,13 @@ libc = "0.2"
 chrono = "0.4"
 futures = { workspace = true }
 config-engine = { path = "../config-engine" }
-dns-engine = { path = "../dns-engine" }
+dns-engine = { path = "../dns-engine", features = ["diagnostics"] }
 dns-cache = { path = "../dns-cache" }
 filter-index = { path = "../filter-index" }
 policy-engine = { path = "../policy-engine" }
 query-logger = { path = "../query-logger" }
 sanad-android = { path = "../sanad-android" }
+diagnostic-engine = { path = "../diagnostic-engine" }
 
 [profile.release]
 lto = true

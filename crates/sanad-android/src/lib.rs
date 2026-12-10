@@ -19,6 +19,7 @@ use filter_index::FilterStats;
 use policy_engine::PolicyEngine;
 use query_logger::{QueryLogger, QueryLogStats};
 use query_logger::query::QueryLogParams;
+use diagnostic_engine::{DiagnosticEngine, SystemStatus, ToolResult};
 use hickory_proto::{op::Message as ProtoMessage, rr::RecordType};
 
 /// Global engine instance pointer (managed by Java side)
@@ -595,5 +596,155 @@ fn parse_filter_action(s: &str) -> config_engine::FilterAction {
         "allow" => config_engine::FilterAction::Allow,
         "redirect" => config_engine::FilterAction::Redirect,
         _ => config_engine::FilterAction::Block,
+    }
+}
+
+/// Get diagnostic system status
+#[no_mangle]
+pub extern "system" fn Java_com_sanad_dns_SanadCore_getDiagnosticsStatus<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass,
+    handle: jlong,
+) -> jstring {
+    let runtime = unsafe { RUNTIME_PTR.as_ref() };
+    let engine = unsafe { ENGINE_PTR.as_ref() };
+
+    if runtime.is_none() || engine.is_none() {
+        return run_jni(&mut env, |env| env.new_string("{}").unwrap().into_raw());
+    }
+
+    let runtime = runtime.unwrap();
+    let engine = engine.unwrap();
+
+    let diagnostic = match engine.diagnostic() {
+        Some(d) => d.clone(),
+        None => {
+            return run_jni(&mut env, |env| env.new_string("{}").unwrap().into_raw());
+        }
+    };
+
+    let result: ToolResult<SystemStatus> =
+        runtime.block_on(async { diagnostic.get_status().await });
+
+    match result.data {
+        Some(data) => {
+            let json = serde_json::to_string(&data).unwrap_or_default();
+            run_jni(&mut env, |env| env.new_string(json).unwrap().into_raw())
+        }
+        None => run_jni(&mut env, |env| env.new_string("{}").unwrap().into_raw()),
+    }
+}
+
+/// Run a full diagnostic scan
+#[no_mangle]
+pub extern "system" fn Java_com_sanad_dns_SanadCore_runDiagnostics<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass,
+    handle: jlong,
+) -> jstring {
+    let runtime = unsafe { RUNTIME_PTR.as_ref() };
+    let engine = unsafe { ENGINE_PTR.as_ref() };
+
+    if runtime.is_none() || engine.is_none() {
+        return run_jni(&mut env, |env| env.new_string("{}").unwrap().into_raw());
+    }
+
+    let runtime = runtime.unwrap();
+    let engine = engine.unwrap();
+
+    let diagnostic = match engine.diagnostic() {
+        Some(d) => d.clone(),
+        None => {
+            return run_jni(&mut env, |env| env.new_string("{}").unwrap().into_raw());
+        }
+    };
+
+    let run = runtime.block_on(async { diagnostic.run_diagnostic().await });
+
+    match run {
+        Ok(run_data) => {
+            let json = serde_json::to_string(&run_data).unwrap_or_default();
+            run_jni(&mut env, |env| env.new_string(json).unwrap().into_raw())
+        }
+        Err(e) => {
+            let json = serde_json::to_string(&serde_json::json!({ "error": e.to_string() })).unwrap_or_default();
+            run_jni(&mut env, |env| env.new_string(json).unwrap().into_raw())
+        }
+    }
+}
+
+/// List diagnostic findings
+#[no_mangle]
+pub extern "system" fn Java_com_sanad_dns_SanadCore_listDiagnosticsFindings<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass,
+    handle: jlong,
+) -> jstring {
+    let engine = unsafe { ENGINE_PTR.as_ref() };
+
+    if engine.is_none() {
+        return run_jni(&mut env, |env| env.new_string("[]").unwrap().into_raw());
+    }
+
+    let engine = engine.unwrap();
+    let diagnostic = match engine.diagnostic() {
+        Some(d) => d.clone(),
+        None => {
+            return run_jni(&mut env, |env| env.new_string("[]").unwrap().into_raw());
+        }
+    };
+
+    let filter = diagnostic_engine::FindingsFilter {
+        severity: None,
+        category: None,
+        component: None,
+        confidence_min: None,
+        since: None,
+        until: None,
+        resolved: None,
+        limit: Some(50),
+        cursor: None,
+    };
+
+    let result: ToolResult<Vec<diagnostic_engine::Finding>> = diagnostic.list_findings(filter);
+
+    match result.data {
+        Some(data) => {
+            let json = serde_json::to_string(&data).unwrap_or_default();
+            run_jni(&mut env, |env| env.new_string(json).unwrap().into_raw())
+        }
+        None => run_jni(&mut env, |env| env.new_string("[]").unwrap().into_raw()),
+    }
+}
+
+/// Get diagnostic hotspots
+#[no_mangle]
+pub extern "system" fn Java_com_sanad_dns_SanadCore_getDiagnosticsHotspots<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass,
+    handle: jlong,
+) -> jstring {
+    let engine = unsafe { ENGINE_PTR.as_ref() };
+
+    if engine.is_none() {
+        return run_jni(&mut env, |env| env.new_string("[]").unwrap().into_raw());
+    }
+
+    let engine = engine.unwrap();
+    let diagnostic = match engine.diagnostic() {
+        Some(d) => d.clone(),
+        None => {
+            return run_jni(&mut env, |env| env.new_string("[]").unwrap().into_raw());
+        }
+    };
+
+    let result: ToolResult<Vec<diagnostic_engine::Finding>> = diagnostic.get_hotspots(10);
+
+    match result.data {
+        Some(data) => {
+            let json = serde_json::to_string(&data).unwrap_or_default();
+            run_jni(&mut env, |env| env.new_string(json).unwrap().into_raw())
+        }
+        None => run_jni(&mut env, |env| env.new_string("[]").unwrap().into_raw()),
     }
 }

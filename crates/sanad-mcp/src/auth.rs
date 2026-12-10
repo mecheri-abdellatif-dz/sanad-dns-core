@@ -4,18 +4,19 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use tracing::{debug, warn};
+use serde::{Deserialize, Serialize};
 
 use super::security::SecurityManager;
 
 /// Permission level for a session
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Permission {
     Read,
     Write,
 }
 
 /// MCP session
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Session {
     pub id: String,
     pub token: String,

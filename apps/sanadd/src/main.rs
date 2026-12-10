@@ -75,6 +75,7 @@ async fn main() -> Result<()> {
         filter_engine: engine.filter_engine(),
         policy_engine: engine.policy_engine(),
         query_logger: engine.query_logger(),
+        diagnostic: None,
     };
     
     // Start servers

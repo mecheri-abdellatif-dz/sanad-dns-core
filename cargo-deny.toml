@@ -1,0 +1,73 @@
+# cargo-deny configuration for SANAD-DNS
+# Run with: cargo deny check
+
+[advisories]
+# Path to the advisory database (auto-updated)
+db-path = "~/.cargo/advisory-db"
+# Ignore specific advisories (e.g., false positives)
+# ignore = ["RUSTSEC-2023-0001"]
+# Severity threshold: deny on medium and above
+severity = "medium"
+# Allow advisories for yanked crates that we have pinned
+allow-yanked = true
+
+[licenses]
+# Allowlist of licenses (SPDX identifiers)
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Unicode-DFS-2016",
+  "Zlib",
+  "CC0-1.0",
+  "MPL-2.0",
+  "LGPL-2.1-only",
+  "LGPL-2.1-or-later",
+]
+# Denylist of licenses
+deny = [
+  "GPL-3.0-only",
+  "AGPL-3.0-only",
+  "SSPL-1.0",
+  "Commons-Clause-1.0",
+]
+# Allow license exceptions
+allow-exceptions = []
+# Fail on unlicensed crates
+unlicensed = "deny"
+# Confidence threshold for license detection (0.0-1.0)
+confidence-threshold = 0.8
+
+[bans]
+# Deny specific crates
+deny = [
+  # Example: { name = "bad-crate", version = "=1.0.0" }
+]
+# Allow specific crates even if they match deny
+allow = []
+# Skip specific crates from checking
+skip = []
+# Deny crates with wildcard features
+wildcards = "deny"
+# Deny multiple versions of the same crate
+multiple-versions = "warn"
+# Highlight crates that have multiple versions
+highlight = "all"
+
+[sources]
+# Allowlist of crate sources (registries, git, etc.)
+allow = [
+  "crates.io",
+  "git+https://github.com/*",
+  "git+ssh://git@github.com/*",
+  "git+https://gitlab.com/*",
+]
+# Denylist of crate sources
+deny = []
+
+[format]
+# Output format for cargo-deny
+# Can be: "json", "table", "tap", "sarif"
+format = "table"
