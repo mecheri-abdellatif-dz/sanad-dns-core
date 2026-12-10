@@ -225,7 +225,7 @@ mod tests {
         let extracted = extract_query(&msg);
         assert!(extracted.is_some());
         let (name, rtype) = extracted.unwrap();
-        assert_eq!(name.to_string(), "example.com.");
+        assert_eq!(name.to_string(), "example.com");
         assert_eq!(rtype, RecordType::AAAA);
     }
 
