@@ -19,11 +19,8 @@ pub use tcp_server::{TcpServer, TcpServerConfig};
 pub use udp_server::{UdpServer, UdpServerConfig};
 
 use anyhow::Result;
-use hickory_proto::op::{Message, MessageType, OpCode, ResponseCode};
+use hickory_proto::op::{Message, MessageType, ResponseCode};
 use hickory_proto::rr::Record;
-use std::sync::Arc;
-
-use crate::upstream::{UpstreamClient, UpstreamConfig};
 
 /// DNS Protocol type
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]

@@ -3,7 +3,6 @@
 use anyhow::{Context, Result};
 use hickory_proto::op::Message;
 use quinn::{Connection, Endpoint, SendStream, ServerConfig as QuinnServerConfig, TransportConfig};
-use rustls::pki_types::PrivateKeyDer;
 use rustls::ServerConfig as TlsServerConfig;
 use std::net::SocketAddr;
 use std::sync::Arc;

@@ -95,7 +95,6 @@ impl DnsServer for DohServer {
                         match result {
                             Ok((stream, client_addr)) => {
                                 let service = service.clone();
-                                let config = config.clone();
 
                                 tokio::spawn(async move {
                                     let io = TokioIo::new(stream);

@@ -7,9 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-use tracing::{debug, error, info, warn};
+use tracing::{error, info, warn};
 
 use crate::codec::DnsTcpCodec;
 use crate::dns_message::{is_valid_query, parse_message, serialize_message};
@@ -142,7 +141,7 @@ async fn handle_connection(
     }
 
     let mut buf = vec![0u8; config.max_packet_size];
-    let mut codec = DnsTcpCodec;
+    let codec = DnsTcpCodec;
 
     loop {
         // Read length prefix

@@ -11,7 +11,7 @@ use hyper_util::{client::legacy::Client, rt::TokioExecutor};
 use quinn::{ClientConfig as QuinnClientConfig, Endpoint, TransportConfig};
 use rustls::ClientConfig as TlsClientConfig;
 use rustls::RootCertStore;
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -25,7 +25,7 @@ use tokio_rustls::TlsConnector;
 use tracing::debug;
 
 use crate::dns_message::{parse_message, serialize_message};
-use crate::{DnsProtocol, DnsRequest, DnsResponse};
+use crate::DnsProtocol;
 
 /// Upstream server configuration
 #[derive(Debug, Clone)]

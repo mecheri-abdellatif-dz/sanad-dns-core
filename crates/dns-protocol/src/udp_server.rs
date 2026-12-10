@@ -1,14 +1,13 @@
 //! UDP DNS Server Implementation
 
 use anyhow::{Context, Result};
-use hickory_proto::op::Message;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::UdpSocket;
 use tokio::task::JoinHandle;
 use tokio_util::codec::Decoder;
-use tracing::{debug, error, info, warn};
+use tracing::{error, info, warn};
 
 use crate::codec::DnsUdpCodec;
 use crate::dns_message::is_valid_query;
