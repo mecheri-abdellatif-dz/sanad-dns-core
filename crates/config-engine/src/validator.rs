@@ -240,6 +240,9 @@ impl ConfigValidator {
                         ))
                         .into());
                     }
+                    ClientIdentifierType::Dhcp | ClientIdentifierType::ClientId => {
+                        // No validation needed for DHCP or ClientId identifiers
+                    }
                 }
             }
 
