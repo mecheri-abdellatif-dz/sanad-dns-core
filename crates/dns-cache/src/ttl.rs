@@ -3,8 +3,8 @@
 //! Provides TTL policies, entry management, and cache expiration logic
 //! following DNS RFC standards and RFC 8767 (Serve-Stale).
 
-use std::time::{Duration, SystemTime};
 use serde::{Deserialize, Serialize};
+use std::time::{Duration, SystemTime};
 
 /// TTL Entry representing a cached item with expiration
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -5,9 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::types::{
-    Category, ComponentId, Confidence, FindingId, Severity, SourceLocation,
-};
+use super::types::{Category, ComponentId, Confidence, FindingId, Severity, SourceLocation};
 
 /// Complete diagnostic finding
 #[derive(Debug, Clone, Serialize, Deserialize)]

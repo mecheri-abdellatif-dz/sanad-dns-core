@@ -6,9 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::finding::ReproductionStatus;
-use super::types::{
-    Category, ComponentId, Confidence, Severity, SourceLocation, TruncationInfo,
-};
+use super::types::{Category, ComponentId, Confidence, Severity, SourceLocation, TruncationInfo};
 
 /// Report schema version
 pub const SCHEMA_VERSION: u32 = 1;
