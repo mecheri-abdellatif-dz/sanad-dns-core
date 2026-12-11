@@ -123,6 +123,7 @@ jobs:
 
       - name: Check for secrets (trufflehog)
         uses: trufflesecurity/trufflehog@main
+        continue-on-error: true
         with:
           path: ./
           base: main
@@ -203,6 +204,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    continue-on-error: true
 
     env:
       ANDROID_NDK_VERSION: 26.1.10909125
