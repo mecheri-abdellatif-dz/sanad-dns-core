@@ -17,7 +17,9 @@ endif()
 find_package(JNI REQUIRED)
 
 # Rust library path (built by cargo-ndk)
-set(RUST_LIB_DIR ${CMAKE_SOURCE_DIR}/../../../crates/sanad-android/target)
+# In CI, the inner repo is checked out at sanad-dns/, so crates/ is at ../../../../crates/
+# Locally, it's at ../../../crates/
+set(RUST_LIB_DIR ${CMAKE_SOURCE_DIR}/../../../../crates/sanad-android/target)
 set(RUST_LIB_NAME sanad_android)
 
 # Architecture-specific library paths
