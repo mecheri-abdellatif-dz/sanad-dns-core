@@ -1,130 +1,88 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- SANAD-DNS Color Palette - Adaptive Neo-Industrial Design System -->
-    <!-- Matches web dashboard exactly -->
+    <!-- Primary Colors -->
+    <color name="primary">#2196F3</color>
+    <color name="primary_variant">#1976D2</color>
+    <color name="primary_dark">#0D47A1</color>
+    <color name="primary_light">#64B5F6</color>
+    <color name="primary_container">#D6E4F0</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="on_primary_container">#001D35</color>
     
-    <!-- Primary Brand Colors -->
-    <color name="brand_primary">#00D4AA</color>           <!-- Emerald/Cyan - primary accent -->
-    <color name="brand_primary_variant">#00B894</color>    <!-- Darker emerald -->
-    <color name="on_brand_primary">#001D16</color>         <!-- Text on brand primary -->
-    <color name="on_brand_primary_variant">#FFFFFF</color>  <!-- Text on brand primary variant -->
+    <!-- Secondary Colors -->
+    <color name="secondary">#03DAC6</color>
+    <color name="secondary_variant">#018786</color>
+    <color name="secondary_container">#D6E4F0</color>
+    <color name="on_secondary">#000000</color>
+    <color name="on_secondary_container">#001D35</color>
     
-    <color name="brand_secondary">#6366F1</color>          <!-- Indigo - secondary accent -->
-    <color name="brand_secondary_variant">#4F46E5</color>  <!-- Darker indigo -->
-    <color name="on_brand_secondary">#FFFFFF</color>        <!-- Text on brand secondary -->
+    <!-- Tertiary Colors -->
+    <color name="tertiary">#FF0266</color>
+    <color name="tertiary_variant">#C40043</color>
+    <color name="tertiary_container">#FFD8E4</color>
+    <color name="on_tertiary">#FFFFFF</color>
+    <color name="on_tertiary_container">#3F0013</color>
     
-    <color name="brand_tertiary">#8B5CF6</color>           <!-- Violet - tertiary accent -->
-    <color name="brand_tertiary_variant">#7C3AED</color>   <!-- Darker violet -->
-    <color name="on_brand_tertiary">#FFFFFF</color>         <!-- Text on brand tertiary -->
-    
-    <!-- Surface Colors (Dark Theme - Primary) -->
-    <color name="surface_primary">#090E19</color>          <!-- Near-black with blue undertone - main bg -->
-    <color name="surface_secondary">#0D1421</color>        <!-- Elevated surfaces -->
-    <color name="surface_tertiary">#131B2E</color>         <!-- Cards, sheets -->
-    <color name="surface_quaternary">#1A2438</color>       <!-- Hover/active states -->
-    
-    <color name="on_surface_primary">#F8FAFC</color>       <!-- Primary text - near white -->
-    <color name="on_surface_secondary">#94A3B8</color>     <!-- Secondary text - muted -->
-    <color name="on_surface_tertiary">#64748B</color>      <!-- Tertiary text - disabled/muted -->
-    
-    <!-- Light Theme Surface Colors -->
-    <color name="light_surface_primary">#FFFFFF</color>
-    <color name="light_surface_secondary">#F8FAFC</color>
-    <color name="light_surface_tertiary">#F1F5F9</color>
-    <color name="light_surface_quaternary">#E2E8F0</color>
-    
-    <color name="light_on_surface_primary">#0F172A</color>
-    <color name="light_on_surface_secondary">#475569</color>
-    <color name="light_on_surface_tertiary">#94A3B8</color>
-    
-    <!-- Border Colors -->
-    <color name="border_primary">#1E2A3E</color>           <!-- Subtle borders on dark -->
-    <color name="border_secondary">#2A3A52</color>         <!-- Emphasized borders -->
-    <color name="border_accent">#00D4AA</color>            <!-- Accent borders (focus, active) -->
-    
-    <color name="light_border_primary">#E2E8F0</color>
-    <color name="light_border_secondary">#CBD5E1</color>
-    
-    <!-- Semantic Status Colors -->
-    <color name="status_success">#10B981</color>           <!-- Green - success, allowed -->
-    <color name="status_warning">#F59E0B</color>           <!-- Amber - warning, cached -->
-    <color name="status_error">#EF4444</color>             <!-- Red - error, blocked -->
-    <color name="status_info">#3B82F6</color>              <!-- Blue - info, DoH/DoT -->
-    <color name="status_critical">#F97316</color>          <!-- Orange - critical issues -->
-    
-    <color name="on_status_success">#FFFFFF</color>
-    <color name="on_status_warning">#000000</color>
-    <color name="on_status_error">#FFFFFF</color>
-    <color name="on_status_info">#FFFFFF</color>
-    <color name="on_status_critical">#FFFFFF</color>
-    
-    <!-- Semantic Background Variants -->
-    <color name="status_success_bg">#064E3B</color>        <!-- Dark green bg -->
-    <color name="status_warning_bg">#78350F</color>        <!-- Dark amber bg -->
-    <color name="status_error_bg">#7F1D1D</color>          <!-- Dark red bg -->
-    <color name="status_info_bg">#1E3A5F</color>           <!-- Dark blue bg -->
-    <color name="status_critical_bg">#7C2D12</color>       <!-- Dark orange bg -->
-    
-    <color name="light_status_success_bg">#D1FAE5</color>
-    <color name="light_status_warning_bg">#FEF3C7</color>
-    <color name="light_status_error_bg">#FEE2E2</color>
-    <color name="light_status_info_bg">#DBEAFE</color>
-    <color name="light_status_critical_bg">#FFEDD5</color>
-    
-    <!-- Chart Colors (Categorical) -->
-    <color name="chart_color_1">#00D4AA</color>  <!-- Brand primary -->
-    <color name="chart_color_2">#6366F1</color>  <!-- Indigo -->
-    <color name="chart_color_3">#8B5CF6</color>  <!-- Violet -->
-    <color name="chart_color_4">#F59E0B</color>  <!-- Amber -->
-    <color name="chart_color_5">#EF4444</color>  <!-- Red -->
-    <color name="chart_color_6">#06B6D4</color>  <!-- Cyan -->
-    <color name="chart_color_7">#10B981</color>  <!-- Emerald -->
-    <color name="chart_color_8">#EC4899</color>  <!-- Pink -->
-    
-    <!-- Gradient Colors -->
-    <color name="gradient_start">#00D4AA</color>
-    <color name="gradient_end">#6366F1</color>
-    <color name="gradient_diagonal_start">#090E19</color>
-    <color name="gradient_diagonal_end">#131B2E</color>
-    
-    <!-- Shadows -->
-    <color name="shadow_color">#00000000</color>           <!-- Base shadow -->
-    <color name="shadow_color_strong">#00000000</color>    <!-- Strong shadow -->
-    <color name="glow_color">#3300D4AA</color>             <!-- Brand glow -->
-    
-    <!-- Overlay -->
-    <color name="scrim_color">#BF090E19</color>            <!-- Modal backdrop -->
-    <color name="light_scrim_color">#BF0F172A</color>
-    
-    <!-- Standard Android colors (for compatibility) -->
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
-    <color name="transparent">#00000000</color>
-    
-    <!-- Legacy color names for XML compatibility -->
-    <color name="colorPrimary">#00D4AA</color>
-    <color name="colorPrimaryDark">#00B894</color>
-    <color name="colorAccent">#6366F1</color>
-    <color name="colorPrimaryVariant">#00B894</color>
-    <color name="colorSecondaryVariant">#4F46E5</color>
-    <color name="colorOnPrimary">#001D16</color>
-    <color name="colorOnSecondary">#FFFFFF</color>
-    <color name="colorOnBackground">#F8FAFC</color>
-    <color name="colorOnSurface">#F8FAFC</color>
-    <color name="colorOnError">#FFFFFF</color>
-    <color name="colorSurface">#090E19</color>
-    <color name="colorBackground">#090E19</color>
-    <color name="colorError">#EF4444</color>
-    
-    <!-- Status colors for chips/badges -->
-    <color name="status_running">#10B981</color>
-    <color name="status_stopped">#EF4444</color>
-    <color name="status_starting">#F59E0B</color>
-    <color name="status_error">#EF4444</color>
-    
-    <!-- On status colors -->
-    <color name="on_success">#FFFFFF</color>
+    <!-- Error Colors -->
+    <color name="error">#B3261E</color>
+    <color name="error_container">#F9DEDC</color>
     <color name="on_error">#FFFFFF</color>
-    <color name="on_warning">#000000</color>
+    <color name="on_error_container">#410E0B</color>
+    
+    <!-- Background & Surface -->
+    <color name="background">#FFFBFE</color>
+    <color name="on_background">#1C1B1F</color>
+    <color name="surface">#FFFBFE</color>
+    <color name="on_surface">#1C1B1F</color>
+    <color name="surface_variant">#E7E0EC</color>
+    <color name="on_surface_variant">#49454F</color>
+    <color name="outline">#79747E</color>
+    <color name="outline_variant">#CAC4D0</color>
+    <color name="shadow">#000000</color>
+    <color name="scrim">#000000</color>
+    <color name="inverse_surface">#313033</color>
+    <color name="inverse_on_surface">#F4EFF4</color>
+    <color name="inverse_primary">#A6CFFF</color>
+    
+    <!-- Custom Colors -->
+    <color name="success">#2E7D32</color>
+    <color name="success_light">#4CAF50</color>
+    <color name="success_container">#E8F5E9</color>
+    <color name="on_success">#FFFFFF</color>
+    
+    <color name="warning">#F57F17</color>
+    <color name="warning_light">#FFB300</color>
+    <color name="warning_container">#FFF8E1</color>
+    <color name="on_warning">#FFFFFF</color>
+    
+    <color name="info">#0277BD</color>
+    <color name="info_light">#03A9F4</color>
+    <color name="info_container">#E1F5FE</color>
     <color name="on_info">#FFFFFF</color>
+    
+    <!-- Status Colors -->
+    <color name="status_running">#2E7D32</color>
+    <color name="status_stopped">#B3261E</color>
+    <color name="status_starting">#F57F17</color>
+    <color name="status_error">#B3261E</color>
+    
+    <!-- Divider -->
+    <color name="divider">#E0E0E0</color>
+    
+    <!-- Text Colors -->
+    <color name="text_primary">#1C1B1F</color>
+    <color name="text_secondary">#49454F</color>
+    <color name="text_disabled">#79747E</color>
+    <color name="text_hint">#79747E</color>
+    <color name="text_on_primary">#FFFFFF</color>
+    <color name="text_on_secondary">#000000</color>
+    
+    <!-- Transparent -->
+    <color name="transparent">#00000000</color>
+    <color name="black_10">#1A000000</color>
+    <color name="black_20">#33000000</color>
+    <color name="black_50">#80000000</color>
+    <color name="white_10">#1AFFFFFF</color>
+    <color name="white_20">#33FFFFFF</color>
+    <color name="white_50">#80FFFFFF</color>
 </resources>

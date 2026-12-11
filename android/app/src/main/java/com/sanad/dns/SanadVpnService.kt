@@ -49,12 +49,6 @@ class SanadVpnService : VpnService() {
         fun stopVpn(context: Context) {
             context.stopService(Intent(context, SanadVpnService::class.java))
         }
-        
-        fun isVpnActive(context: Context): Boolean {
-            // Check if VPN is active via Settings or connectivity
-            // This is a placeholder - real implementation would check VPN status
-            return false
-        }
     }
     
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

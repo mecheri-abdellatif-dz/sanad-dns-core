@@ -20,17 +20,6 @@
     <string name="clear">Clear</string>
     <string name="export">Export</string>
     <string name="import">Import</string>
-    <string name="done">Done</string>
-    <string name="next">Next</string>
-    <string name="back">Back</string>
-    <string name="close">Close</string>
-    <string name="confirm">Confirm</string>
-    <string name="yes">Yes</string>
-    <string name="no">No</string>
-    <string name="enable">Enable</string>
-    <string name="disable">Disable</string>
-    <string name="on">On</string>
-    <string name="off">Off</string>
     
     <!-- Dashboard -->
     <string name="dashboard_title">Dashboard</string>
@@ -38,231 +27,126 @@
     <string name="status_stopped">Stopped</string>
     <string name="status_starting">Starting…</string>
     <string name="status_error">Error</string>
-    <string name="total_queries">Total Queries</string>
-    <string name="blocked_queries">Blocked</string>
-    <string name="allowed_queries">Allowed</string>
+    <string name="queries_total">Total Queries</string>
+    <string name="queries_blocked">Blocked</string>
+    <string name="queries_allowed">Allowed</string>
+    <string name="queries_cached">Cached</string>
     <string name="cache_hit_rate">Cache Hit Rate</string>
-    <string name="query_traffic">Query Traffic (24h)</string>
-    <string name="protocol_distribution">Protocol Distribution</string>
-    <string name="filtering_result">Filtering Result</string>
-    <string name="top_blocked_domains">Top Blocked Domains</string>
-    <string name="system_health">System Health</string>
-    <string name="intelligence">Intelligence</string>
-    <string name="attention_required">Attention Required</string>
-    <string name="quick_actions">Quick Actions</string>
-    <string name="clear_cache">Clear Cache</string>
-    <string name="update_lists">Update Lists</string>
-    <string name="export_logs">Export Logs</string>
-    <string name="run_diagnostics">Run Diagnostics</string>
-    
-    <!-- Navigation -->
-    <string name="nav_dashboard">Dashboard</string>
-    <string name="nav_filter_lists">Filter Lists</string>
-    <string name="nav_query_log">Query Log</string>
-    <string name="nav_dns_settings">DNS Settings</string>
-    <string name="nav_parental_control">Parental Control</string>
-    <string name="nav_custom_rules">Custom Rules</string>
-    <string name="nav_settings">Settings</string>
-    <string name="nav_about">About</string>
-    
-    <!-- Filter Lists -->
-    <string name="filter_lists_title">Filter Lists</string>
-    <string name="filter_lists_subtitle">Manage blocklists and allowlists</string>
-    <string name="add_filter_list">Add Filter List</string>
-    <string name="filter_list_name">List Name</string>
-    <string name="filter_list_url">URL</string>
-    <string name="filter_list_format">Format</string>
-    <string name="filter_list_format_hosts">Hosts</string>
-    <string name="filter_list_format_adguard">AdGuard</string>
-    <string name="filter_list_format_domains">Domains</string>
-    <string name="update_all">Update All</string>
-    <string name="auto_update">Auto Update</string>
-    <string name="enabled">Enabled</string>
-    <string name="disabled">Disabled</string>
-    <string name="rule_count">Rules</string>
-    <string name="last_updated">Updated</string>
-    <string name="never_updated">Never</string>
-    <string name="allowlist">Allowlist</string>
-    <string name="blocklist">Blocklist</string>
-    <string name="add_domain">Add Domain</string>
-    
-    <!-- Query Log -->
-    <string name="query_log_title">Query Log</string>
-    <string name="query_log_subtitle">Real-time DNS query monitoring</string>
-    <string name="export_csv">Export CSV</string>
-    <string name="clear_log">Clear Log</string>
-    <string name="search_domain_client">Search domain or client IP</string>
-    <string name="all_protocols">All Protocols</string>
-    <string name="blocked_only">Blocked Only</string>
-    <string name="cached_only">Cached Only</string>
-    <string name="time">Time</string>
-    <string name="client">Client</string>
-    <string name="domain">Domain</string>
-    <string name="type">Type</string>
-    <string name="status">Status</string>
-    <string name="latency">Latency</string>
-    <string name="protocol">Protocol</string>
-    <string name="allowed">Allowed</string>
-    <string name="blocked">Blocked</string>
-    <string name="cached">Cached</string>
+    <string name="avg_latency">Avg Latency</string>
+    <string name="ms">ms</string>
     
     <!-- DNS Settings -->
-    <string name="dns_settings_title">DNS Settings</string>
-    <string name="dns_settings_subtitle">Configure upstream DNS servers and encryption</string>
+    <string name="dns_settings">DNS Settings</string>
     <string name="upstream_servers">Upstream Servers</string>
-    <string name="add_upstream_server">Add Upstream Server</string>
-    <string name="server_name">Name</string>
-    <string name="server_address">Address</string>
-    <string name="server_protocol">Protocol</string>
-    <string name="server_latency">Latency</string>
-    <string name="primary_server">Primary</string>
-    <string name="encryption">Encryption</string>
-    <string name="doh_enabled">DNS over HTTPS (DoH)</string>
-    <string name="doh_description">Encrypt DNS queries over HTTPS (port 443)</string>
-    <string name="dot_enabled">DNS over TLS (DoT)</string>
-    <string name="dot_description">Encrypt DNS queries over TLS (port 853)</string>
-    <string name="doq_enabled">DNS over QUIC (DoQ)</string>
-    <string name="doq_description">Encrypt DNS queries over QUIC/HTTP/3 (port 853)</string>
-    <string name="dnscrypt_enabled">DNSCrypt</string>
-    <string name="dnscrypt_description">Legacy encrypted DNS protocol</string>
-    <string name="fallback_plain">Fallback to Plain DNS</string>
-    <string name="fallback_plain_description">Allow unencrypted DNS if encrypted fails</string>
-    <string name="advanced">Advanced</string>
-    <string name="upstream_selection">Upstream Selection</string>
-    <string name="upstream_selection_parallel">Parallel (query all, use fastest)</string>
-    <string name="upstream_selection_fastest">Fastest First</string>
-    <string name="upstream_selection_roundrobin">Round Robin</string>
-    <string name="cache_size">Cache Size</string>
-    <string name="rate_limiting">Rate Limiting</string>
-    <string name="dnssec_validation">DNSSEC Validation</string>
-    <string name="dnssec_description">Validate DNSSEC signatures (experimental)</string>
-    <string name="rebinding_protection">Rebinding Protection</string>
-    <string name="rebinding_description">Block private IPs in public DNS responses</string>
-    <string name="edns_client_subnet">EDNS Client Subnet</string>
-    <string name="edns_description">Send client subnet for better geo-routing</string>
     <string name="bootstrap_dns">Bootstrap DNS</string>
-    <string name="bootstrap_description">Used to resolve DoH/DoT/DoQ hostnames</string>
-    <string name="primary_bootstrap">Primary Bootstrap</string>
-    <string name="secondary_bootstrap">Secondary Bootstrap</string>
+    <string name="dnssec_validation">DNSSEC Validation</string>
+    <string name="dnssec_validation_summary">Validate DNSSEC signatures for upstream responses</string>
+    <string name="cache_size">Cache Size</string>
+    <string name="cache_ttl_min">Min TTL (seconds)</string>
+    <string name="cache_ttl_max">Max TTL (seconds)</string>
+    <string name="prefetch_enabled">Prefetch Enabled</string>
+    <string name="prefetch_enabled_summary">Prefetch frequently accessed domains</string>
     
-    <!-- Parental Control -->
-    <string name="parental_control_title">Parental Control</string>
-    <string name="parental_control_subtitle">Content filtering and safe browsing for families</string>
-    <string name="parental_control_disabled">Parental Control is disabled</string>
-    <string name="parental_control_enable_desc">Enable to configure content filtering, safe search enforcement, and device-specific profiles.</string>
-    <string name="enable_parental_control">Enable Parental Control</string>
-    <string name="safe_search">Safe Search Enforcement</string>
-    <string name="safe_search_desc">Force safe search on major search engines</string>
-    <string name="blocked_categories">Blocked Categories</string>
-    <string name="blocked_categories_desc">Select categories to block across all devices</string>
-    <string name="device_profiles">Device Profiles</string>
-    <string name="add_device">Add Device</string>
-    <string name="schedules">Schedules</string>
-    <string name="add_schedule">Add Schedule</string>
-    <string name="profile_type_child">Child</string>
-    <string name="profile_type_teen">Teen</string>
-    <string name="profile_type_guest">Guest</string>
-    <string name="profile_type_adult">Adult</string>
-    <string name="bedtime">Bedtime</string>
-    <string name="homework_time">Homework Time</string>
-    <string name="weekend_limits">Weekend Limits</string>
+    <!-- Filtering -->
+    <string name="filtering">Filtering</string>
+    <string name="blocking_enabled">Blocking Enabled</string>
+    <string name="blocking_enabled_summary">Enable DNS filtering and blocking</string>
+    <string name="filter_lists">Filter Lists</string>
+    <string name="custom_rules">Custom Rules</string>
+    <string name="parental_control">Parental Control</string>
+    <string name="safe_search">Safe Search</string>
+    <string name "safe_search_summary">Enforce safe search on supported engines</string>
+    <string name="blocked_services">Blocked Services</string>
     
-    <!-- Categories -->
-    <string name="cat_adult">Adult Content</string>
-    <string name="cat_gambling">Gambling</string>
-    <string name="cat_social">Social Media</string>
-    <string name="cat_video">Video Streaming</string>
-    <string name="cat_gaming">Gaming</string>
-    <string name="cat_fileshare">File Sharing</string>
-    <string name="cat_malware">Malware/Phishing</string>
-    <string name="cat_crypto">Cryptocurrency</string>
+    <!-- Filter Lists -->
+    <string name="add_filter_list">Add Filter List</string>
+    <string name="filter_list_name">Name</string>
+    <string name="filter_list_url">URL</string>
+    <string name="filter_list_path">Local Path</string>
+    <string name="filter_list_format">Format</string>
+    <string name="filter_list_enabled">Enabled</string>
+    <string name="filter_list_update_interval">Update Interval (hours)</string>
+    <string name="filter_list_last_updated">Last Updated</string>
+    <string name="filter_list_rules_count">Rules</string>
     
     <!-- Custom Rules -->
-    <string name="custom_rules_title">Custom Rules</string>
-    <string name="custom_rules_subtitle">Create custom filter rules for specific domains</string>
-    <string name="add_custom_rule">Add Rule</string>
-    <string name="domain_pattern">Domain Pattern</string>
-    <string name="domain_pattern_hint">e.g., *.example.com</string>
-    <string name="action">Action</string>
+    <string name="add_custom_rule">Add Custom Rule</string>
+    <string name="rule_pattern">Pattern</string>
+    <string name="rule_action">Action</string>
+    <string name="rule_comment">Comment (optional)</string>
     <string name="action_block">Block</string>
     <string name="action_allow">Allow</string>
     <string name="action_redirect">Redirect</string>
-    <string name="action_log">Log Only</string>
-    <string name="comment">Comment</string>
-    <string name="comment_hint">Optional description</string>
-    <string name="rule_syntax">Rule Syntax</string>
-    <string name="syntax_exact">example.com — Exact match</string>
-    <string name="syntax_subdomain">*.example.com — Subdomain wildcard</string>
-    <string name="syntax_tld">example.* — TLD wildcard</string>
-    <string name="syntax_full">*.example.* — Full wildcard</string>
-    <string name="syntax_adguard">||example.com^ — AdGuard style</string>
-    <string name="syntax_exception">@@||example.com^ — Exception (allow)</string>
+    <string name="rule_type_domain">Domain</string>
+    <string name="rule_type_regex">Regex</string>
+    <string name="rule_type_wildcard">Wildcard</string>
+    
+    <!-- Query Log -->
+    <string name="query_log">Query Log</string>
+    <string name="query_log_empty">No queries logged yet</string>
+    <string name="query_log_client">Client</string>
+    <string name="query_log_domain">Domain</string>
+    <string name="query_log_type">Type</string>
+    <string name="query_log_result">Result</string>
+    <string name="query_log_latency">Latency</string>
+    <string name="query_log_time">Time</string>
+    <string name="query_log_protocol">Protocol</string>
+    <string name="blocked">Blocked</string>
+    <string name="allowed">Allowed</string>
+    <string name="cached">Cached</string>
+    <string name="error">Error</string>
+    
+    <!-- Stats -->
+    <string name="statistics">Statistics</string>
+    <string name="stats_period">Period</string>
+    <string name="stats_last_hour">Last Hour</string>
+    <string name="stats_last_day">Last Day</string>
+    <string name="stats_last_week">Last Week</string>
+    <string name="stats_last_month">Last Month</string>
+    <string name="top_domains">Top Domains</string>
+    <string name="top_clients">Top Clients</string>
+    <string name="top_blocked">Top Blocked</string>
     
     <!-- Settings -->
-    <string name="settings_title">Settings</string>
-    <string name="settings_subtitle">Configure SANAD-DNS behavior and appearance</string>
-    <string name="general">General</string>
-    <string name="auto_start">Auto-start on boot</string>
-    <string name="auto_start_desc">Start DNS engine automatically when device boots</string>
-    <string name="notifications">Notifications</string>
-    <string name="notifications_desc">Show notifications for blocked queries and updates</string>
-    <string name="log_retention">Log Retention</string>
-    <string name="log_retention_desc">Days to keep query logs before auto-cleanup</string>
-    <string name="dns_configuration">DNS Configuration</string>
-    <string name="appearance">Appearance</string>
-    <string name="dark_theme">Dark Theme</string>
-    <string name="dark_theme_desc">Use dark theme (follows system by default)</string>
-    <string name="language">Language</string>
-    <string name="language_desc">App language (requires restart)</string>
+    <string name="settings">Settings</string>
+    <string name="general_settings">General</string>
     <string name="advanced_settings">Advanced</string>
-    <string name="export_config">Export Configuration</string>
-    <string name="export_config_desc">Export current config as YAML file</string>
-    <string name="import_config">Import Configuration</string>
-    <string name="import_config_desc">Import config from YAML file</string>
-    <string name="reset_defaults">Reset to Defaults</string>
-    <string name="reset_defaults_desc">Reset all settings to factory defaults</string>
     <string name="about">About</string>
     <string name="version">Version</string>
-    <string name="licenses">Open Source Licenses</string>
-    <string name="licenses_desc">View third-party licenses</string>
+    <string name="license">License</string>
     <string name="privacy_policy">Privacy Policy</string>
-    <string name="privacy_policy_desc">Read our privacy policy</string>
+    <string name="auto_start">Auto Start</string>
+    <string name="auto_start_summary">Start DNS engine on boot</string>
+    <string name="foreground_service">Foreground Service</string>
+    <string name="foreground_service_summary">Keep service running with notification</string>
+    <string name="config_path">Config Path</string>
+    <string name="config_path_summary">Path to YAML configuration file</string>
+    <string name="log_level">Log Level</string>
+    <string name="export_config">Export Config</string>
+    <string name="import_config">Import Config</string>
+    <string name="reset_defaults">Reset to Defaults</string>
     
-    <!-- About -->
-    <string name="about_title">About</string>
-    <string name="about_description">SANAD-DNS is a sovereign, high-performance DNS platform designed for privacy, security, and control. Built with a Rust native core and modern Android UI, it provides enterprise-grade DNS filtering, parental controls, encrypted DNS (DoH/DoT/DoQ), and real-time monitoring - all running locally on your device.</string>
-    <string name="key_features">Key Features</string>
-    <string name="technology_stack">Technology Stack</string>
-    <string name="links">Links</string>
-    <string name="github_repo">GitHub Repository</string>
-    <string name="documentation">Documentation</string>
-    <string name="issue_tracker">Issue Tracker</string>
-    <string name="security_policy">Security Policy</string>
-    <string name="license">License (GPL-3.0)</string>
-    <string name="credits">Credits &amp; Acknowledgments</string>
-    <string name="legal">Legal</string>
-    <string name="legal_text">SANAD-DNS is licensed under GPL-3.0-or-later. This software comes with ABSOLUTELY NO WARRANTY. © 2024 SANAD-DNS Team. All rights reserved.</string>
+    <!-- VPN -->
+    <string name="vpn_service">VPN Service</string>
+    <string name="vpn_permission_required">VPN permission required to intercept DNS traffic</string>
+    <string name="grant_vpn_permission">Grant VPN Permission</string>
+    <string name="vpn_active">VPN Active</string>
+    <string name="vpn_inactive">VPN Inactive</string>
     
-    <!-- Dialogs -->
-    <string name="confirm_delete">Delete this item?</string>
-    <string name="confirm_reset">Reset all settings to defaults? This cannot be undone.</string>
-    <string name="confirm_clear_log">Clear all query logs? This cannot be undone.</string>
-    <string name="confirm_clear_cache">Clear DNS cache? This will temporarily increase latency.</string>
+    <!-- Notifications -->
+    <string name="notification_title">SANAD-DNS Running</string>
+    <string name="notification_text">DNS filtering active</string>
+    <string name="notification_stop">Stop</string>
     
     <!-- Errors -->
-    <string name="error_failed_to_start">Failed to start SANAD-DNS</string>
-    <string name="error_failed_to_load">Failed to load data</string>
-    <string name="error_network">Network error</string>
-    <string name="error_permission_denied">Permission denied</string>
-    <string name="error_vpn_permission">VPN permission required for DNS interception</string>
-    <string name="error_config_invalid">Invalid configuration</string>
+    <string name="error_init_failed">Failed to initialize DNS engine</string>
+    <string name="error_config_load">Failed to load configuration</string>
+    <string name="error_vpn_permission">VPN permission denied</string>
+    <string name="error_native_lib">Native library not found</string>
     
-    <!-- Accessibility -->
-    <string name="nav_drawer_open">Open navigation drawer</string>
-    <string name="nav_drawer_close">Close navigation drawer</string>
-    <string name="engine_status_running">DNS engine running</string>
-    <string name="engine_status_stopped">DNS engine stopped</string>
-    <string name="toggle_sidebar">Toggle sidebar</string>
-    <string name="search_query_log">Search query log</string>
-    <string name="filter_query_log">Filter query log</string>
+    <!-- About -->
+    <string name="about_title">About SANAD-DNS</string>
+    <string name="about_description">Local DNS server with ad-blocking, parental control, and privacy protection.</string>
+    <string name="about_github">GitHub Repository</string>
+    <string name="about_license">GPL-3.0 License</string>
 </resources>

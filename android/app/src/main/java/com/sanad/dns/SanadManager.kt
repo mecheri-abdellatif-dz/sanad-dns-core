@@ -26,12 +26,12 @@ import java.util.concurrent.ConcurrentHashMap
 class SanadManager(private val context: Context) : LifecycleObserver {
     
     private val TAG = "SanadManager"
+    private val sanadCore = SanadCore()
     private val prefs: SharedPreferences = context.getSharedPreferences("sanad_prefs", Context.MODE_PRIVATE)
     private val gson = Gson()
     
     // Engine state
     private var isRunning = false
-    private var engineHandle: Long = 0
     private var vpnService: VpnService? = null
     
     // Callbacks
@@ -66,18 +66,17 @@ class SanadManager(private val context: Context) : LifecycleObserver {
                 return@withContext true
             }
             
-            val handle = SanadCore.init(context, configPath)
-            if (handle != 0L) {
-                engineHandle = handle
+            val success = sanadCore.init(context, configPath)
+            if (success) {
                 isRunning = true
-                Log.i(TAG, "SANAD-DNS started successfully with handle: $handle")
+                Log.i(TAG, "SANAD-DNS started successfully")
                 
                 // Start stats monitoring
                 startStatsMonitoring()
             } else {
                 Log.e(TAG, "Failed to start SANAD-DNS")
             }
-            isRunning
+            success
         }
     }
     
@@ -88,8 +87,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
         if (!isRunning) return
         
         backgroundScope.launch {
-            SanadCore.shutdown(engineHandle)
-            engineHandle = 0
+            sanadCore.shutdown()
             isRunning = false
             Log.i(TAG, "SANAD-DNS stopped")
         }
@@ -100,7 +98,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
      */
     suspend fun processQuery(queryBytes: ByteArray, clientIp: String, protocol: Int): ByteArray {
         return withContext(Dispatchers.IO) {
-            SanadCore.processQuery(engineHandle, queryBytes, clientIp, protocol)
+            sanadCore.processQuery(queryBytes, clientIp, protocol)
         }
     }
     
@@ -110,7 +108,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
     suspend fun getStats(): EngineStats? {
         return withContext(Dispatchers.IO) {
             try {
-                val json = SanadCore.getStatsJson(engineHandle)
+                val json = sanadCore.getStatsJson()
                 gson.fromJson(json, EngineStats::class.java)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to parse stats", e)
@@ -125,24 +123,10 @@ class SanadManager(private val context: Context) : LifecycleObserver {
     suspend fun getCacheStats(): CacheStats? {
         return withContext(Dispatchers.IO) {
             try {
-                val json = SanadCore.getCacheStatsJson(engineHandle)
+                val json = sanadCore.getCacheStatsJson()
                 gson.fromJson(json, CacheStats::class.java)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to parse cache stats", e)
-                null
-            }
-        }
-    }
-    
-    /**
-     * Get filter statistics
-     */
-    suspend fun getFilterStats(): String? {
-        return withContext(Dispatchers.IO) {
-            try {
-                SanadCore.getFilterStatsJson(engineHandle)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to parse filter stats", e)
                 null
             }
         }
@@ -153,7 +137,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
      */
     suspend fun reloadConfig(configPath: String): Boolean {
         return withContext(Dispatchers.IO) {
-            SanadCore.reloadConfig(engineHandle, configPath)
+            sanadCore.reloadConfig(configPath)
         }
     }
     
@@ -162,7 +146,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
      */
     suspend fun clearCache(): Boolean {
         return withContext(Dispatchers.IO) {
-            SanadCore.clearCache(engineHandle)
+            sanadCore.clearCache()
         }
     }
     
@@ -171,7 +155,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
      */
     suspend fun prefetchDomains(domains: List<String>): Boolean {
         return withContext(Dispatchers.IO) {
-            SanadCore.prefetchDomains(engineHandle, domains.toTypedArray())
+            sanadCore.prefetchDomains(domains.toTypedArray())
         }
     }
     
@@ -186,7 +170,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
     ): List<QueryLogEntry> {
         return withContext(Dispatchers.IO) {
             try {
-                val json = SanadCore.queryLog(engineHandle, limit, offset, clientIp.orEmpty(), domain.orEmpty())
+                val json = sanadCore.queryLog(limit, offset, clientIp.orEmpty(), domain.orEmpty())
                 val type = object : TypeToken<List<QueryLogEntry>>() {}.type
                 gson.fromJson(json, type)
             } catch (e: Exception) {
@@ -202,7 +186,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
     suspend fun getQueryLogStats(): QueryLogStats? {
         return withContext(Dispatchers.IO) {
             try {
-                val json = SanadCore.getQueryLogStatsJson(engineHandle)
+                val json = sanadCore.getQueryLogStatsJson()
                 gson.fromJson(json, QueryLogStats::class.java)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to parse query log stats", e)
@@ -216,7 +200,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
      */
     suspend fun exportQueryLogCsv(limit: Int = 1000, offset: Int = 0): String {
         return withContext(Dispatchers.IO) {
-            SanadCore.exportQueryLogCsv(engineHandle, limit, offset)
+            sanadCore.exportQueryLogCsv(limit, offset)
         }
     }
     
@@ -225,7 +209,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
      */
     suspend fun addCustomRule(pattern: String, action: FilterAction, comment: String = ""): Boolean {
         return withContext(Dispatchers.IO) {
-            SanadCore.addCustomRule(engineHandle, pattern, action.name, comment)
+            sanadCore.addCustomRule(pattern, action.name, comment)
         }
     }
     
@@ -234,7 +218,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
      */
     suspend fun removeCustomRule(index: Int): Boolean {
         return withContext(Dispatchers.IO) {
-            SanadCore.removeCustomRule(engineHandle, index)
+            sanadCore.removeCustomRule(index)
         }
     }
     
@@ -244,7 +228,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
     suspend fun getCustomRules(): List<FilterRule> {
         return withContext(Dispatchers.IO) {
             try {
-                val json = SanadCore.getCustomRulesJson(engineHandle)
+                val json = sanadCore.getCustomRulesJson()
                 val type = object : TypeToken<List<FilterRule>>() {}.type
                 gson.fromJson(json, type)
             } catch (e: Exception) {
@@ -259,7 +243,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
      */
     suspend fun updateFilterList(listName: String): Boolean {
         return withContext(Dispatchers.IO) {
-            SanadCore.updateFilterList(engineHandle, listName)
+            sanadCore.updateFilterList(listName)
         }
     }
     
@@ -269,70 +253,12 @@ class SanadManager(private val context: Context) : LifecycleObserver {
     suspend fun getFilterLists(): List<FilterList> {
         return withContext(Dispatchers.IO) {
             try {
-                val json = SanadCore.getFilterListsJson(engineHandle)
+                val json = sanadCore.getFilterListsJson()
                 val type = object : TypeToken<List<FilterList>>() {}.type
                 gson.fromJson(json, type)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to parse filter lists", e)
                 emptyList()
-            }
-        }
-    }
-    
-    // === Diagnostic Methods ===
-    
-    /**
-     * Get diagnostic system status
-     */
-    suspend fun getDiagnosticsStatus(): String? {
-        return withContext(Dispatchers.IO) {
-            try {
-                SanadCore.getDiagnosticsStatus(engineHandle)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to get diagnostics status", e)
-                null
-            }
-        }
-    }
-    
-    /**
-     * Run a full diagnostic scan
-     */
-    suspend fun runDiagnostics(): String? {
-        return withContext(Dispatchers.IO) {
-            try {
-                SanadCore.runDiagnostics(engineHandle)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to run diagnostics", e)
-                null
-            }
-        }
-    }
-    
-    /**
-     * List diagnostic findings
-     */
-    suspend fun listDiagnosticsFindings(): String? {
-        return withContext(Dispatchers.IO) {
-            try {
-                SanadCore.listDiagnosticsFindings(engineHandle)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to list diagnostics findings", e)
-                null
-            }
-        }
-    }
-    
-    /**
-     * Get diagnostic hotspots
-     */
-    suspend fun getDiagnosticsHotspots(): String? {
-        return withContext(Dispatchers.IO) {
-            try {
-                SanadCore.getDiagnosticsHotspots(engineHandle)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to get diagnostics hotspots", e)
-                null
             }
         }
     }
@@ -369,11 +295,6 @@ class SanadManager(private val context: Context) : LifecycleObserver {
      * Check if engine is running
      */
     fun isRunning(): Boolean = isRunning
-    
-    /**
-     * Get current engine handle (for advanced use)
-     */
-    fun getEngineHandle(): Long = engineHandle
     
     /**
      * Start periodic stats monitoring

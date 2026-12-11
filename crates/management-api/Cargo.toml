@@ -27,14 +27,3 @@ diagnostic-engine = { path = "../diagnostic-engine" }
 uuid = { version = "1", features = ["v4", "serde"] }
 tower = { workspace = true }
 tower-http = { version = "0.6", features = ["cors", "trace"] }
-
-# OpenAPI / API Documentation
-utoipa = { version = "5", features = ["axum_extras", "chrono", "uuid", "preserve_order"] }
-utoipa-swagger-ui = { version = "7" }
-utoipa-axum = { version = "0.8" }
-
-# Validation
-validator = { version = "0.19", features = ["derive"] }
-
-# Rate limiting
-governor = { version = "0.7", features = ["axum"] }

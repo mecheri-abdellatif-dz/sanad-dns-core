@@ -9,19 +9,8 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::models::{ApiResponse, ApiState, HealthResponse, PaginatedResponse, StatsResponse};
-use crate::api::*;
-use utoipa::OpenApi;
 
 /// Health check
-#[utoipa::path(
-    get,
-    path = "/api/v1/health",
-    tag = "Health",
-    responses(
-        (status = 200, description = "Service is healthy", body = ApiResponse<HealthResponseSchema>),
-        (status = 503, description = "Service unavailable", body = ApiResponse<()>)
-    )
-)]
 pub async fn health(State(_state): State<ApiState>) -> ResponseJson<ApiResponse<HealthResponse>> {
     ResponseJson(ApiResponse::ok(HealthResponse {
         status: "healthy".to_string(),
@@ -31,15 +20,6 @@ pub async fn health(State(_state): State<ApiState>) -> ResponseJson<ApiResponse<
 }
 
 /// Get all stats
-#[utoipa::path(
-    get,
-    path = "/api/v1/stats",
-    tag = "Statistics",
-    responses(
-        (status = 200, description = "System statistics", body = ApiResponse<StatsResponseSchema>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_stats(State(state): State<ApiState>) -> ResponseJson<ApiResponse<StatsResponse>> {
     let engine_stats = state.engine.stats();
     let cache_stats = state.cache.stats();
@@ -54,15 +34,6 @@ pub async fn get_stats(State(state): State<ApiState>) -> ResponseJson<ApiRespons
 }
 
 /// Get cache stats
-#[utoipa::path(
-    get,
-    path = "/api/v1/stats/cache",
-    tag = "Statistics",
-    responses(
-        (status = 200, description = "Cache statistics", body = ApiResponse<CacheStatsSnapshotSchema>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_cache_stats(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<dns_cache::CacheStatsSnapshot>> {
@@ -71,15 +42,6 @@ pub async fn get_cache_stats(
 }
 
 /// Get filter stats
-#[utoipa::path(
-    get,
-    path = "/api/v1/stats/filter",
-    tag = "Statistics",
-    responses(
-        (status = 200, description = "Filter statistics", body = ApiResponse<FilterStatsSchema>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_filter_stats(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<filter_index::FilterStats>> {
@@ -88,15 +50,6 @@ pub async fn get_filter_stats(
 }
 
 /// Get resolver stats
-#[utoipa::path(
-    get,
-    path = "/api/v1/stats/resolver",
-    tag = "Statistics",
-    responses(
-        (status = 200, description = "Resolver statistics", body = ApiResponse<ResolverStatsSchema>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_resolver_stats(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<dns_resolver::ResolverStats>> {
@@ -112,15 +65,6 @@ pub async fn get_resolver_stats(
 }
 
 /// Get current config
-#[utoipa::path(
-    get,
-    path = "/api/v1/config",
-    tag = "Configuration",
-    responses(
-        (status = 200, description = "Full configuration", body = ApiResponse<SanadConfigRequestSchema>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_config(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<config_engine::SanadConfig>> {
@@ -129,17 +73,6 @@ pub async fn get_config(
 }
 
 /// Update config
-#[utoipa::path(
-    put,
-    path = "/api/v1/config",
-    tag = "Configuration",
-    request_body = ConfigUpdateRequestSchema,
-    responses(
-        (status = 200, description = "Configuration updated", body = ApiResponse<()>),
-        (status = 400, description = "Invalid configuration", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn update_config(
     State(state): State<ApiState>,
     Json(req): Json<crate::models::ConfigUpdateRequest>,
@@ -161,15 +94,6 @@ pub async fn update_config(
 }
 
 /// Reload config from file
-#[utoipa::path(
-    post,
-    path = "/api/v1/config/reload",
-    tag = "Configuration",
-    responses(
-        (status = 200, description = "Configuration reloaded", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn reload_config(State(state): State<ApiState>) -> ResponseJson<ApiResponse<()>> {
     let _config_path = state.config.read().await.dns.listen_address.clone(); // placeholder
                                                                              // In real implementation, would reload from config file
@@ -177,15 +101,6 @@ pub async fn reload_config(State(state): State<ApiState>) -> ResponseJson<ApiRes
 }
 
 /// Get DNS config
-#[utoipa::path(
-    get,
-    path = "/api/v1/config/dns",
-    tag = "Configuration",
-    responses(
-        (status = 200, description = "DNS configuration", body = ApiResponse<DnsConfigRequestSchema>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_dns_config(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<config_engine::DnsConfig>> {
@@ -194,17 +109,6 @@ pub async fn get_dns_config(
 }
 
 /// Update DNS config
-#[utoipa::path(
-    put,
-    path = "/api/v1/config/dns",
-    tag = "Configuration",
-    request_body = DnsConfigRequestSchema,
-    responses(
-        (status = 200, description = "DNS configuration updated", body = ApiResponse<()>),
-        (status = 400, description = "Invalid configuration", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn update_dns_config(
     State(state): State<ApiState>,
     Json(dns_config): Json<config_engine::DnsConfig>,
@@ -223,15 +127,6 @@ pub async fn update_dns_config(
 }
 
 /// Get filtering config
-#[utoipa::path(
-    get,
-    path = "/api/v1/config/filtering",
-    tag = "Configuration",
-    responses(
-        (status = 200, description = "Filtering configuration", body = ApiResponse<FilteringConfigRequestSchema>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_filtering_config(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<config_engine::FilteringConfig>> {
@@ -240,17 +135,6 @@ pub async fn get_filtering_config(
 }
 
 /// Update filtering config
-#[utoipa::path(
-    put,
-    path = "/api/v1/config/filtering",
-    tag = "Configuration",
-    request_body = FilteringConfigRequestSchema,
-    responses(
-        (status = 200, description = "Filtering configuration updated", body = ApiResponse<()>),
-        (status = 400, description = "Invalid configuration", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn update_filtering_config(
     State(state): State<ApiState>,
     Json(filtering): Json<config_engine::FilteringConfig>,
@@ -268,15 +152,6 @@ pub async fn update_filtering_config(
 }
 
 /// List filter lists
-#[utoipa::path(
-    get,
-    path = "/api/v1/filter-lists",
-    tag = "Filter Lists",
-    responses(
-        (status = 200, description = "List of filter lists", body = ApiResponse<Vec<FilterListConfigSchema>>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn list_filter_lists(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<Vec<config_engine::FilterListConfig>>> {
@@ -285,18 +160,6 @@ pub async fn list_filter_lists(
 }
 
 /// Add filter list
-#[utoipa::path(
-    post,
-    path = "/api/v1/filter-lists",
-    tag = "Filter Lists",
-    request_body = FilterListRequestSchema,
-    responses(
-        (status = 200, description = "Filter list added", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 409, description = "Filter list already exists", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn add_filter_list(
     State(state): State<ApiState>,
     Json(req): Json<crate::models::FilterListRequest>,
@@ -330,19 +193,6 @@ pub async fn add_filter_list(
 }
 
 /// Get filter list
-#[utoipa::path(
-    get,
-    path = "/api/v1/filter-lists/{name}",
-    tag = "Filter Lists",
-    params(
-        ("name" = String, Path, description = "Filter list name")
-    ),
-    responses(
-        (status = 200, description = "Filter list details", body = ApiResponse<FilterListConfigSchema>),
-        (status = 404, description = "Filter list not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_filter_list(
     State(state): State<ApiState>,
     Path(name): Path<String>,
@@ -361,21 +211,6 @@ pub async fn get_filter_list(
 }
 
 /// Update filter list
-#[utoipa::path(
-    put,
-    path = "/api/v1/filter-lists/{name}",
-    tag = "Filter Lists",
-    params(
-        ("name" = String, Path, description = "Filter list name")
-    ),
-    request_body = FilterListRequestSchema,
-    responses(
-        (status = 200, description = "Filter list updated", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 404, description = "Filter list not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn update_filter_list(
     State(state): State<ApiState>,
     Path(name): Path<String>,
@@ -411,19 +246,6 @@ pub async fn update_filter_list(
 }
 
 /// Delete filter list
-#[utoipa::path(
-    delete,
-    path = "/api/v1/filter-lists/{name}",
-    tag = "Filter Lists",
-    params(
-        ("name" = String, Path, description = "Filter list name")
-    ),
-    responses(
-        (status = 200, description = "Filter list deleted", body = ApiResponse<()>),
-        (status = 404, description = "Filter list not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn delete_filter_list(
     State(state): State<ApiState>,
     Path(name): Path<String>,
@@ -441,19 +263,6 @@ pub async fn delete_filter_list(
 }
 
 /// Update filter list content
-#[utoipa::path(
-    post,
-    path = "/api/v1/filter-lists/{name}/update",
-    tag = "Filter Lists",
-    params(
-        ("name" = String, Path, description = "Filter list name")
-    ),
-    responses(
-        (status = 200, description = "Filter list update triggered", body = ApiResponse<()>),
-        (status = 404, description = "Filter list not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn update_filter_list_content(
     State(_state): State<ApiState>,
     Path(name): Path<String>,
@@ -465,19 +274,6 @@ pub async fn update_filter_list_content(
 }
 
 /// Enable filter list
-#[utoipa::path(
-    post,
-    path = "/api/v1/filter-lists/{name}/enable",
-    tag = "Filter Lists",
-    params(
-        ("name" = String, Path, description = "Filter list name")
-    ),
-    responses(
-        (status = 200, description = "Filter list enabled", body = ApiResponse<()>),
-        (status = 404, description = "Filter list not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn enable_filter_list(
     State(state): State<ApiState>,
     Path(name): Path<String>,
@@ -504,19 +300,6 @@ pub async fn enable_filter_list(
 }
 
 /// Disable filter list
-#[utoipa::path(
-    post,
-    path = "/api/v1/filter-lists/{name}/disable",
-    tag = "Filter Lists",
-    params(
-        ("name" = String, Path, description = "Filter list name")
-    ),
-    responses(
-        (status = 200, description = "Filter list disabled", body = ApiResponse<()>),
-        (status = 404, description = "Filter list not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn disable_filter_list(
     State(state): State<ApiState>,
     Path(name): Path<String>,
@@ -543,15 +326,6 @@ pub async fn disable_filter_list(
 }
 
 /// List custom rules
-#[utoipa::path(
-    get,
-    path = "/api/v1/custom-rules",
-    tag = "Custom Rules",
-    responses(
-        (status = 200, description = "List of custom rules", body = ApiResponse<Vec<FilterRuleConfigSchema>>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn list_custom_rules(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<Vec<config_engine::FilterRuleConfig>>> {
@@ -560,17 +334,6 @@ pub async fn list_custom_rules(
 }
 
 /// Add custom rule
-#[utoipa::path(
-    post,
-    path = "/api/v1/custom-rules",
-    tag = "Custom Rules",
-    request_body = CustomRuleRequestSchema,
-    responses(
-        (status = 200, description = "Custom rule added", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn add_custom_rule(
     State(state): State<ApiState>,
     Json(req): Json<crate::models::CustomRuleRequest>,
@@ -595,21 +358,6 @@ pub async fn add_custom_rule(
 }
 
 /// Update custom rule
-#[utoipa::path(
-    put,
-    path = "/api/v1/custom-rules/{index}",
-    tag = "Custom Rules",
-    params(
-        ("index" = usize, Path, description = "Rule index")
-    ),
-    request_body = CustomRuleRequestSchema,
-    responses(
-        (status = 200, description = "Custom rule updated", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 404, description = "Rule not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn update_custom_rule(
     State(state): State<ApiState>,
     Path(index): Path<usize>,
@@ -634,19 +382,6 @@ pub async fn update_custom_rule(
 }
 
 /// Delete custom rule
-#[utoipa::path(
-    delete,
-    path = "/api/v1/custom-rules/{index}",
-    tag = "Custom Rules",
-    params(
-        ("index" = usize, Path, description = "Rule index")
-    ),
-    responses(
-        (status = 200, description = "Custom rule deleted", body = ApiResponse<()>),
-        (status = 404, description = "Rule not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn delete_custom_rule(
     State(state): State<ApiState>,
     Path(index): Path<usize>,
@@ -668,15 +403,6 @@ pub async fn delete_custom_rule(
 }
 
 /// List rewrites
-#[utoipa::path(
-    get,
-    path = "/api/v1/rewrites",
-    tag = "Rewrites",
-    responses(
-        (status = 200, description = "List of rewrite rules", body = ApiResponse<Vec<RewriteRuleConfigSchema>>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn list_rewrites(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<Vec<config_engine::RewriteRuleConfig>>> {
@@ -685,17 +411,6 @@ pub async fn list_rewrites(
 }
 
 /// Add rewrite
-#[utoipa::path(
-    post,
-    path = "/api/v1/rewrites",
-    tag = "Rewrites",
-    request_body = RewriteRuleConfigSchema,
-    responses(
-        (status = 200, description = "Rewrite rule added", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn add_rewrite(
     State(state): State<ApiState>,
     Json(rewrite): Json<config_engine::RewriteRuleConfig>,
@@ -713,21 +428,6 @@ pub async fn add_rewrite(
 }
 
 /// Update rewrite
-#[utoipa::path(
-    put,
-    path = "/api/v1/rewrites/{index}",
-    tag = "Rewrites",
-    params(
-        ("index" = usize, Path, description = "Rewrite rule index")
-    ),
-    request_body = RewriteRuleConfigSchema,
-    responses(
-        (status = 200, description = "Rewrite rule updated", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 404, description = "Rewrite not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn update_rewrite(
     State(state): State<ApiState>,
     Path(index): Path<usize>,
@@ -750,19 +450,6 @@ pub async fn update_rewrite(
 }
 
 /// Delete rewrite
-#[utoipa::path(
-    delete,
-    path = "/api/v1/rewrites/{index}",
-    tag = "Rewrites",
-    params(
-        ("index" = usize, Path, description = "Rewrite rule index")
-    ),
-    responses(
-        (status = 200, description = "Rewrite rule deleted", body = ApiResponse<()>),
-        (status = 404, description = "Rewrite not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn delete_rewrite(
     State(state): State<ApiState>,
     Path(index): Path<usize>,
@@ -784,15 +471,6 @@ pub async fn delete_rewrite(
 }
 
 /// List clients
-#[utoipa::path(
-    get,
-    path = "/api/v1/clients",
-    tag = "Client Policies",
-    responses(
-        (status = 200, description = "List of client policies", body = ApiResponse<Vec<ClientConfigRequestSchema>>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn list_clients(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<Vec<config_engine::ClientConfig>>> {
@@ -801,18 +479,6 @@ pub async fn list_clients(
 }
 
 /// Add client
-#[utoipa::path(
-    post,
-    path = "/api/v1/clients",
-    tag = "Client Policies",
-    request_body = ClientPolicyRequestSchema,
-    responses(
-        (status = 200, description = "Client policy added", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 409, description = "Client already exists", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn add_client(
     State(state): State<ApiState>,
     Json(req): Json<crate::models::ClientPolicyRequest>,
@@ -838,19 +504,6 @@ pub async fn add_client(
 }
 
 /// Get client
-#[utoipa::path(
-    get,
-    path = "/api/v1/clients/{name}",
-    tag = "Client Policies",
-    params(
-        ("name" = String, Path, description = "Client name")
-    ),
-    responses(
-        (status = 200, description = "Client policy details", body = ApiResponse<ClientConfigRequestSchema>),
-        (status = 404, description = "Client not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_client(
     State(state): State<ApiState>,
     Path(name): Path<String>,
@@ -864,21 +517,6 @@ pub async fn get_client(
 }
 
 /// Update client
-#[utoipa::path(
-    put,
-    path = "/api/v1/clients/{name}",
-    tag = "Client Policies",
-    params(
-        ("name" = String, Path, description = "Client name")
-    ),
-    request_body = ClientPolicyRequestSchema,
-    responses(
-        (status = 200, description = "Client policy updated", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 404, description = "Client not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn update_client(
     State(state): State<ApiState>,
     Path(name): Path<String>,
@@ -903,19 +541,6 @@ pub async fn update_client(
 }
 
 /// Delete client
-#[utoipa::path(
-    delete,
-    path = "/api/v1/clients/{name}",
-    tag = "Client Policies",
-    params(
-        ("name" = String, Path, description = "Client name")
-    ),
-    responses(
-        (status = 200, description = "Client policy deleted", body = ApiResponse<()>),
-        (status = 404, description = "Client not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn delete_client(
     State(state): State<ApiState>,
     Path(name): Path<String>,
@@ -933,15 +558,6 @@ pub async fn delete_client(
 }
 
 /// List blocked services
-#[utoipa::path(
-    get,
-    path = "/api/v1/blocked-services",
-    tag = "Blocked Services",
-    responses(
-        (status = 200, description = "List of blocked services", body = ApiResponse<Vec<BlockedServiceConfigSchema>>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn list_blocked_services(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<Vec<config_engine::BlockedServiceConfig>>> {
@@ -950,17 +566,6 @@ pub async fn list_blocked_services(
 }
 
 /// Add blocked service
-#[utoipa::path(
-    post,
-    path = "/api/v1/blocked-services",
-    tag = "Blocked Services",
-    request_body = BlockedServiceConfigSchema,
-    responses(
-        (status = 200, description = "Blocked service added", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn add_blocked_service(
     State(state): State<ApiState>,
     Json(service): Json<config_engine::BlockedServiceConfig>,
@@ -978,21 +583,6 @@ pub async fn add_blocked_service(
 }
 
 /// Update blocked service
-#[utoipa::path(
-    put,
-    path = "/api/v1/blocked-services/{name}",
-    tag = "Blocked Services",
-    params(
-        ("name" = String, Path, description = "Blocked service name")
-    ),
-    request_body = BlockedServiceConfigSchema,
-    responses(
-        (status = 200, description = "Blocked service updated", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 404, description = "Blocked service not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn update_blocked_service(
     State(state): State<ApiState>,
     Path(name): Path<String>,
@@ -1015,19 +605,6 @@ pub async fn update_blocked_service(
 }
 
 /// Delete blocked service
-#[utoipa::path(
-    delete,
-    path = "/api/v1/blocked-services/{name}",
-    tag = "Blocked Services",
-    params(
-        ("name" = String, Path, description = "Blocked service name")
-    ),
-    responses(
-        (status = 200, description = "Blocked service deleted", body = ApiResponse<()>),
-        (status = 404, description = "Blocked service not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn delete_blocked_service(
     State(state): State<ApiState>,
     Path(name): Path<String>,
@@ -1045,15 +622,6 @@ pub async fn delete_blocked_service(
 }
 
 /// Get safe search config
-#[utoipa::path(
-    get,
-    path = "/api/v1/safe-search",
-    tag = "Safe Search",
-    responses(
-        (status = 200, description = "Safe search configuration", body = ApiResponse<SafeSearchConfigSchema>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_safe_search(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<config_engine::SafeSearchConfig>> {
@@ -1062,17 +630,6 @@ pub async fn get_safe_search(
 }
 
 /// Update safe search config
-#[utoipa::path(
-    put,
-    path = "/api/v1/safe-search",
-    tag = "Safe Search",
-    request_body = SafeSearchConfigSchema,
-    responses(
-        (status = 200, description = "Safe search configuration updated", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn update_safe_search(
     State(state): State<ApiState>,
     Json(safe_search): Json<config_engine::SafeSearchConfig>,
@@ -1090,15 +647,6 @@ pub async fn update_safe_search(
 }
 
 /// Get parental control config
-#[utoipa::path(
-    get,
-    path = "/api/v1/parental-control",
-    tag = "Parental Control",
-    responses(
-        (status = 200, description = "Parental control configuration", body = ApiResponse<ParentalControlConfigSchema>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_parental_control(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<config_engine::ParentalControlConfig>> {
@@ -1107,17 +655,6 @@ pub async fn get_parental_control(
 }
 
 /// Update parental control config
-#[utoipa::path(
-    put,
-    path = "/api/v1/parental-control",
-    tag = "Parental Control",
-    request_body = ParentalControlConfigSchema,
-    responses(
-        (status = 200, description = "Parental control configuration updated", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn update_parental_control(
     State(state): State<ApiState>,
     Json(parental): Json<config_engine::ParentalControlConfig>,
@@ -1135,17 +672,6 @@ pub async fn update_parental_control(
 }
 
 /// Query log
-#[utoipa::path(
-    get,
-    path = "/api/v1/query-log",
-    tag = "Query Log",
-    params(QueryLogParamsSchema),
-    responses(
-        (status = 200, description = "Paginated query log entries", body = ApiResponse<PaginatedResponse<QueryLogEntrySchema>>),
-        (status = 400, description = "Invalid parameters", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn query_log(
     State(state): State<ApiState>,
     Query(params): Query<crate::models::QueryLogParams>,
@@ -1181,15 +707,6 @@ pub async fn query_log(
 }
 
 /// Query log stats
-#[utoipa::path(
-    get,
-    path = "/api/v1/query-log/stats",
-    tag = "Query Log",
-    responses(
-        (status = 200, description = "Query log statistics", body = ApiResponse<QueryLogStatsSchema>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn query_log_stats(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<query_logger::QueryLogStats>> {
@@ -1198,17 +715,6 @@ pub async fn query_log_stats(
 }
 
 /// Export query log
-#[utoipa::path(
-    get,
-    path = "/api/v1/query-log/export",
-    tag = "Query Log",
-    params(QueryLogParamsSchema),
-    responses(
-        (status = 200, description = "CSV export of query log", body = ApiResponse<String>),
-        (status = 400, description = "Invalid parameters", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn export_query_log(
     State(state): State<ApiState>,
     Query(params): Query<crate::models::QueryLogParams>,
@@ -1232,32 +738,12 @@ pub async fn export_query_log(
 }
 
 /// Clear cache
-#[utoipa::path(
-    post,
-    path = "/api/v1/cache/clear",
-    tag = "Cache",
-    responses(
-        (status = 200, description = "Cache cleared", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn clear_cache(State(state): State<ApiState>) -> ResponseJson<ApiResponse<()>> {
     state.cache.clear();
     ResponseJson(ApiResponse::ok(()))
 }
 
 /// Prefetch cache
-#[utoipa::path(
-    post,
-    path = "/api/v1/cache/prefetch",
-    tag = "Cache",
-    request_body = PrefetchCacheRequestSchema,
-    responses(
-        (status = 200, description = "Cache prefetch initiated", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn prefetch_cache(
     State(state): State<ApiState>,
     Json(domains): Json<Vec<String>>,
@@ -1271,15 +757,6 @@ pub async fn prefetch_cache(
 }
 
 /// List certificates
-#[utoipa::path(
-    get,
-    path = "/api/v1/tls/certificates",
-    tag = "TLS",
-    responses(
-        (status = 200, description = "List of certificates", body = ApiResponse<Vec<String>>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn list_certificates(
     State(_state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<Vec<String>>> {
@@ -1287,17 +764,6 @@ pub async fn list_certificates(
 }
 
 /// Add certificate
-#[utoipa::path(
-    post,
-    path = "/api/v1/tls/certificates",
-    tag = "TLS",
-    request_body = CertificateInfoSchema,
-    responses(
-        (status = 200, description = "Certificate added", body = ApiResponse<()>),
-        (status = 400, description = "Invalid request", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn add_certificate(
     State(_state): State<ApiState>,
     Json(_cert): Json<Value>,
@@ -1306,30 +772,12 @@ pub async fn add_certificate(
 }
 
 /// Restart server
-#[utoipa::path(
-    post,
-    path = "/api/v1/system/restart",
-    tag = "System",
-    responses(
-        (status = 200, description = "Restart initiated", body = ApiResponse<SystemRestartResponseSchema>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn restart_server(State(_state): State<ApiState>) -> ResponseJson<ApiResponse<()>> {
     // Would trigger restart
     ResponseJson(ApiResponse::ok(()))
 }
 
 /// Shutdown server
-#[utoipa::path(
-    post,
-    path = "/api/v1/system/shutdown",
-    tag = "System",
-    responses(
-        (status = 200, description = "Shutdown initiated", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn shutdown_server(State(_state): State<ApiState>) -> ResponseJson<ApiResponse<()>> {
     // Would trigger shutdown
     ResponseJson(ApiResponse::ok(()))
@@ -1340,16 +788,6 @@ pub async fn shutdown_server(State(_state): State<ApiState>) -> ResponseJson<Api
 // ============================================================================
 
 /// Get system diagnostic status
-#[utoipa::path(
-    get,
-    path = "/api/v1/diagnostics/status",
-    tag = "Diagnostics",
-    responses(
-        (status = 200, description = "System diagnostic status", body = ApiResponse<SystemStatusSchema>),
-        (status = 400, description = "Diagnostics not enabled", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_diagnostics_status(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<Value>> {
@@ -1420,17 +858,6 @@ fn parse_categories(value: &str) -> Option<Vec<diagnostic_engine::Category>> {
 }
 
 /// Get diagnostic findings (optionally filtered by severity/category)
-#[utoipa::path(
-    get,
-    path = "/api/v1/diagnostics/findings",
-    tag = "Diagnostics",
-    params(FindingsFilterSchema),
-    responses(
-        (status = 200, description = "List of diagnostic findings", body = ApiResponse<Vec<FindingSchema>>),
-        (status = 400, description = "Invalid filter parameters or diagnostics not enabled", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_diagnostics_findings(
     State(state): State<ApiState>,
     Query(params): Query<HashMap<String, String>>,
@@ -1502,16 +929,6 @@ pub async fn get_diagnostics_findings(
 }
 
 /// Run a full diagnostic scan
-#[utoipa::path(
-    post,
-    path = "/api/v1/diagnostics/run",
-    tag = "Diagnostics",
-    responses(
-        (status = 200, description = "Diagnostic run completed", body = ApiResponse<Value>),
-        (status = 400, description = "Diagnostics not enabled", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn post_diagnostics_run(
     State(state): State<ApiState>,
 ) -> ResponseJson<ApiResponse<Value>> {
@@ -1528,19 +945,6 @@ pub async fn post_diagnostics_run(
 }
 
 /// Get diagnostic hotspots (top findings)
-#[utoipa::path(
-    get,
-    path = "/api/v1/diagnostics/hotspots",
-    tag = "Diagnostics",
-    params(
-        ("limit" = Option<usize>, Query, description = "Maximum number of hotspots to return (default: 10)")
-    ),
-    responses(
-        (status = 200, description = "Top diagnostic hotspots", body = ApiResponse<Vec<FindingSchema>>),
-        (status = 400, description = "Diagnostics not enabled", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_diagnostics_hotspots(
     State(state): State<ApiState>,
     Query(params): Query<HashMap<String, String>>,
@@ -1568,20 +972,6 @@ pub async fn get_diagnostics_hotspots(
 }
 
 /// Get investigation context for a specific finding
-#[utoipa::path(
-    get,
-    path = "/api/v1/diagnostics/investigation/{finding_id}",
-    tag = "Diagnostics",
-    params(
-        ("finding_id" = String, Path, description = "Finding UUID")
-    ),
-    responses(
-        (status = 200, description = "Investigation package", body = ApiResponse<InvestigationPackageSchema>),
-        (status = 400, description = "Invalid finding_id or diagnostics not enabled", body = ApiResponse<()>),
-        (status = 404, description = "Finding not found", body = ApiResponse<()>),
-        (status = 500, description = "Internal server error", body = ApiResponse<()>)
-    )
-)]
 pub async fn get_diagnostics_investigation(
     State(state): State<ApiState>,
     Path(finding_id): Path<String>,

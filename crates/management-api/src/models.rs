@@ -1,8 +1,5 @@
 //! API Models
-//!
-//! Internal models used by handlers. Public API contracts are in the `api` module.
 
-use crate::api::*;
 use config_engine::SanadConfig;
 use diagnostic_engine::DiagnosticEngine;
 use dns_cache::DnsCache;
@@ -25,31 +22,68 @@ pub struct ApiState {
     pub diagnostic: Option<Arc<DiagnosticEngine>>,
 }
 
-/// Re-export API response types
-pub use crate::api::{ApiResponseSchema as ApiResponse, EmptyResponse, ProblemDetails};
-pub use crate::api::{HealthResponseSchema as HealthResponse, PaginatedResponse, StatsResponseSchema as StatsResponse};
+/// Standard API response
+#[derive(Debug, Serialize)]
+pub struct ApiResponse<T> {
+    pub success: bool,
+    pub data: Option<T>,
+    pub error: Option<String>,
+}
+
+impl<T> ApiResponse<T> {
+    pub fn ok(data: T) -> Self {
+        Self {
+            success: true,
+            data: Some(data),
+            error: None,
+        }
+    }
+
+    pub fn err(error: String) -> Self {
+        Self {
+            success: false,
+            data: None,
+            error: Some(error),
+        }
+    }
+}
+
+/// Paginated response
+#[derive(Debug, Serialize)]
+pub struct PaginatedResponse<T> {
+    pub items: Vec<T>,
+    pub total: usize,
+    pub page: usize,
+    pub page_size: usize,
+}
+
+/// Stats response
+#[derive(Debug, Serialize)]
+pub struct StatsResponse {
+    pub engine: dns_engine::EngineStats,
+    pub cache: dns_cache::CacheStatsSnapshot,
+    pub filter: filter_index::FilterStats,
+    pub uptime_seconds: u64,
+}
 
 /// Config update request
-#[derive(Debug, Deserialize, ToSchema)]
-#[schema(as = ConfigUpdateRequest)]
+#[derive(Debug, Deserialize)]
 pub struct ConfigUpdateRequest {
-    pub config: SanadConfigRequestSchema,
+    pub config: SanadConfig,
 }
 
 /// Filter list request
-#[derive(Debug, Deserialize, ToSchema)]
-#[schema(as = FilterListRequest)]
+#[derive(Debug, Deserialize)]
 pub struct FilterListRequest {
     pub name: String,
     pub url: Option<String>,
     pub path: Option<String>,
-    pub format: Option<FilterListFormatSchema>,
+    pub format: Option<String>,
     pub enabled: bool,
 }
 
 /// Custom rule request
-#[derive(Debug, Deserialize, ToSchema)]
-#[schema(as = CustomRuleRequest)]
+#[derive(Debug, Deserialize)]
 pub struct CustomRuleRequest {
     pub rule_type: String,
     pub pattern: String,
@@ -58,18 +92,16 @@ pub struct CustomRuleRequest {
 }
 
 /// Client policy request
-#[derive(Debug, Deserialize, ToSchema)]
-#[schema(as = ClientPolicyRequest)]
+#[derive(Debug, Deserialize)]
 pub struct ClientPolicyRequest {
     pub name: String,
-    pub ids: Vec<ClientIdentifierSchema>,
+    pub ids: Vec<config_engine::ClientIdentifier>,
     pub tags: Vec<String>,
-    pub policy: ClientPolicyConfigSchema,
+    pub policy: config_engine::ClientPolicyConfig,
 }
 
 /// Query log query params
-#[derive(Debug, Deserialize, ToSchema, IntoParams)]
-#[schema(as = QueryLogParams)]
+#[derive(Debug, Deserialize)]
 pub struct QueryLogParams {
     pub limit: Option<usize>,
     pub offset: Option<usize>,
@@ -80,12 +112,12 @@ pub struct QueryLogParams {
     pub end_time: Option<String>,
 }
 
-/// Prefetch cache request
-#[derive(Debug, Deserialize, ToSchema)]
-#[schema(as = PrefetchCacheRequest)]
-pub struct PrefetchCacheRequest {
-    pub domains: Vec<String>,
-    pub record_type: Option<String>,
+/// Health check response
+#[derive(Debug, Serialize)]
+pub struct HealthResponse {
+    pub status: String,
+    pub version: String,
+    pub uptime_seconds: u64,
 }
 
 #[cfg(test)]

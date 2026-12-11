@@ -49,12 +49,6 @@ extern "C" {
     // Filter lists
     jboolean Java_com_sanad_dns_SanadCore_updateFilterList(JNIEnv* env, jclass clazz, jlong handle, jstring list_name);
     jstring Java_com_sanad_dns_SanadCore_getFilterLists(JNIEnv* env, jclass clazz, jlong handle);
-    
-    // Diagnostics
-    jstring Java_com_sanad_dns_SanadCore_getDiagnosticsStatus(JNIEnv* env, jclass clazz, jlong handle);
-    jstring Java_com_sanad_dns_SanadCore_runDiagnostics(JNIEnv* env, jclass clazz, jlong handle);
-    jstring Java_com_sanad_dns_SanadCore_listDiagnosticsFindings(JNIEnv* env, jclass clazz, jlong handle);
-    jstring Java_com_sanad_dns_SanadCore_getDiagnosticsHotspots(JNIEnv* env, jclass clazz, jlong handle);
 }
 
 // JNI_OnLoad - called when library is loaded

@@ -4,11 +4,13 @@ import android.app.Application
 import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.sanad.dns.di.AppModule
+import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import timber.log.Timber
 
+@HiltAndroidApp
 class SanadApplication : Application() {
     
     override fun onCreate() {
@@ -35,28 +37,41 @@ class SanadApplication : Application() {
      */
     private fun startDnsEngine() {
         CoroutineScope(Dispatchers.IO).launch {
-            val success = SanadManager.getInstance(this@SanadApplication).start()
+            val manager = SanadManager.getInstance(this@SanadApplication)
+            val configPath = getConfigPath()
+            val success = manager.start(configPath)
             if (success) {
-                Log.i("SanadApplication", "SANAD-DNS engine started on boot")
+                Log.i("SanadApplication", "DNS engine started successfully")
             } else {
-                Log.e("SanadApplication", "Failed to start SANAD-DNS engine on boot")
+                Log.e("SanadApplication", "Failed to start DNS engine")
             }
         }
     }
     
-    /**
-     * Check if auto-start is enabled in preferences
-     */
     private fun isAutoStartEnabled(): Boolean {
         return getSharedPreferences("sanad_prefs", Context.MODE_PRIVATE)
             .getBoolean("auto_start", true)
     }
     
-    /**
-     * Get application context for use in other components
-     */
+    private fun getConfigPath(): String {
+        return getSharedPreferences("sanad_prefs", Context.MODE_PRIVATE)
+            .getString("config_path", "sanad.yaml") ?: "sanad.yaml"
+    }
+    
+    override fun onTerminate() {
+        super.onTerminate()
+        // Cleanup
+        SanadManager.getInstance(this).stop()
+    }
+    
     companion object {
-        @Suppress("UNUSED_PARAMETER")
-        fun getContext(): Context? = null // Will be set by Application instance
+        @Volatile
+        private var INSTANCE: SanadApplication? = null
+        
+        fun getInstance(): SanadApplication = INSTANCE!!
+        
+        fun initialize(instance: SanadApplication) {
+            INSTANCE = instance
+        }
     }
 }
