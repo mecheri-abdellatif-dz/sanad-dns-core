@@ -1,0 +1,149 @@
+# SANAD-DNS Android Configuration
+# Compatible with AdGuardHome.yaml format for seamless migration
+
+# DNS Server Configuration
+dns:
+  # Listen on all interfaces (VPN interface will be used)
+  listen_address: "0.0.0.0"
+  # Standard DNS port
+  port: 53
+  # Upstream DNS servers (DoH, DoT, DoQ supported)
+  upstream_servers:
+    - address: "https://dns.google/dns-query"
+      protocol: "https"
+      weight: 1
+    - address: "https://cloudflare-dns.com/dns-query"
+      protocol: "https"
+      weight: 1
+    - address: "tls://dns.quad9.net:853"
+      protocol: "tls"
+      weight: 1
+    - address: "quic://dns.adguard.com:853"
+      protocol: "quic"
+      weight: 1
+  # Upstream selection strategy
+  upstream_selection: "parallel"
+  # Cache size in MB
+  cache_size_mb: 64
+  # Enable DNS cache
+  cache_enabled: true
+  # Enable DNSSEC validation
+  enable_dnssec: false
+  dnssec_validation_mode: "none"
+  # Enable encrypted DNS
+  enable_doh: true
+  enable_dot: true
+  enable_doq: true
+  enable_dnscrypt: false
+  # Rate limiting (queries per second per client)
+  ratelimit:
+    queries_per_sec: 1000
+    burst: 2000
+    per_client: true
+  # Rebind protection
+  rebinding_protection: true
+  # Allowed/disallowed clients (CIDR notation)
+  allowed_clients: []
+  disallowed_clients: []
+
+# Filtering Configuration
+filtering:
+  # Enable filtering engine
+  enabled: true
+  # Enable protection (blocklists)
+  protection: true
+  # Parental control filter settings
+  parental_control:
+    enabled: false
+    safe_search: false
+    blocked_categories: []
+  # Safe search filter settings
+  safe_search:
+    enabled: false
+    enforce_google: false
+    enforce_bing: false
+    enforce_youtube: false
+    enforce_duckduckgo: false
+  # TTL for blocked responses
+  blocked_response_ttl: 10
+  # Custom filter rules
+  custom_rules: []
+  # Blocklists (filter lists)
+  filter_lists:
+    - name: "oisd"
+      url: "https://raw.githubusercontent.com/oisd/oisd/main/hosts"
+      format: "hosts"
+      enabled: true
+      update_interval_hours: 24
+    - name: "adguard"
+      url: "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt"
+      format: "adguard"
+      enabled: true
+      update_interval_hours: 24
+  # Allowlists
+  allow_lists: []
+  # DNS rewrite rules
+  rewrite_rules: []
+
+# Query Logging Configuration
+query_log:
+  enabled: true
+  path: "/data/user/0/com.sanad.dns/files/query.log"
+  retention_days: 30
+  max_size_mb: 100
+  anonymize_clients: false
+  log_blocked: true
+  log_allowed: true
+  log_cached: true
+
+# Statistics Configuration
+statistics:
+  enabled: true
+  path: "/data/user/0/com.sanad.dns/files/statistics"
+  retention_days: 365
+  interval_secs: 60
+
+# Client Policies (per-device/profile rules)
+clients: []
+
+# Blocked Services (e.g., social media, gambling)
+blocked_services: []
+
+# Safe Search Configuration
+safe_search:
+  enabled: false
+  enforce_google: false
+  enforce_bing: false
+  enforce_youtube: false
+  enforce_duckduckgo: false
+  enforce_yandex: false
+  custom_domains: {}
+
+# Parental Control Configuration
+parental_control:
+  enabled: false
+  safe_search: false
+  blocked_categories: []
+  allowed_categories: []
+  schedules: []
+
+# DHCP Configuration (not used on Android)
+dhcp:
+  enabled: false
+
+# TLS Configuration (for DoH/DoT management API)
+tls:
+  enabled: false
+
+# HTTP Management API Configuration
+http:
+  enabled: true
+  listen_address: "127.0.0.1"
+  port: 8080
+  cors_enabled: true
+  cors_origins: ["*"]
+
+# HTTP/3 Configuration
+http3:
+  enabled: false
+  port: 443

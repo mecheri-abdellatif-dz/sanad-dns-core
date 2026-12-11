@@ -5,238 +5,348 @@ import android.os.Bundle
 import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
-import android.view.View
-import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
-import com.google.android.material.snackbar.Snackbar
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sanad.dns.ui.theme.SanadColors
+import com.sanad.dns.ui.theme.SanadElevation
+import com.sanad.dns.ui.theme.rememberSanadColors
+import androidx.compose.animation.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sanad.dns.ui.components.SanadBadge
+import com.sanad.dns.ui.components.SanadButton
+import com.sanad.dns.ui.components.SanadCard
+import com.sanad.dns.ui.components.SanadStatusIndicator
+import com.sanad.dns.ui.components.SanadSurface
+import com.sanad.dns.ui.screens.AboutScreen
+import com.sanad.dns.ui.screens.CustomRulesScreen
+import com.sanad.dns.ui.screens.DashboardScreen
+import com.sanad.dns.ui.screens.DnsSettingsScreen
+import com.sanad.dns.ui.screens.FilterListsScreen
+import com.sanad.dns.ui.screens.ParentalControlScreen
+import com.sanad.dns.ui.screens.QueryLogScreen
+import com.sanad.dns.ui.screens.SettingsScreen
+import com.sanad.dns.ui.theme.SanadColors
+import com.sanad.dns.ui.theme.SanadElevation
+import com.sanad.dns.ui.theme.SanadMotion
+import com.sanad.dns.ui.theme.rememberSanadColors
+import com.sanad.dns.ui.theme.SanadTheme
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class MainActivity : AppCompatActivity() {
+/**
+ * SANAD-DNS Main Activity - Jetpack Compose Navigation
+ * 
+ * Adaptive Neo-Industrial design with responsive navigation:
+ * - Mobile: Bottom navigation bar
+ * - Tablet/Desktop: Side navigation rail
+ * - RTL/LRT support
+ */
+
+@OptIn(ExperimentalMaterial3Api::class)
+class MainActivity : ComponentActivity() {
     
     private val TAG = "MainActivity"
-    private var sanadManager: SanadManager? = null
-    private var isRunning = false
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-        
-        setSupportActionBar(findViewById(R.id.toolbar))
-        
-        sanadManager = SanadManager.getInstance(this)
-        
-        setupUI()
-        observeEngineState()
-        refreshStats()
-    }
-    
-    private fun setupUI() {
-        // Start/Stop button
-        btn_start_stop.setOnClickListener {
-            if (isRunning) {
-                stopEngine()
-            } else {
-                startEngine()
+        enableEdgeToEdge()
+        setContent {
+            SanadTheme {
+                SanadAppNavHost()
             }
         }
-        
-        // VPN button
-        btn_vpn.setOnClickListener {
-            toggleVpn()
+    }
+}
+
+@Composable
+fun SanadAppNavHost() {
+    val navController = rememberNavController()
+    val startDestination = "dashboard"
+    
+    NavHost(navController, startDestination) {
+        composable("dashboard") {
+            DashboardScreen(viewModel = androidx.lifecycle.viewmodel.compose.viewModel())
         }
-        
-        // Quick action buttons
-        btn_filter_lists.setOnClickListener {
-            startActivity(Intent(this, FilterListsActivity::class.java))
+        composable("filter-lists") {
+            FilterListsScreen()
         }
-        
-        btn_custom_rules.setOnClickListener {
-            startActivity(Intent(this, CustomRulesActivity::class.java))
+        composable("query-log") {
+            QueryLogScreen()
         }
-        
-        btn_query_log.setOnClickListener {
-            startActivity(Intent(this, QueryLogActivity::class.java))
+        composable("dns-settings") {
+            DnsSettingsScreen()
         }
-        
-        btn_dns_settings.setOnClickListener {
-            startActivity(Intent(this, DnsSettingsActivity::class.java))
+        composable("parental-control") {
+            ParentalControlScreen()
         }
-        
-        btn_parental_control.setOnClickListener {
-            startActivity(Intent(this, ParentalControlActivity::class.java))
+        composable("custom-rules") {
+            CustomRulesScreen()
         }
-        
-        btn_settings.setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+        composable("settings") {
+            SettingsScreen()
         }
-        
-        // FAB refresh
-        fab_refresh.setOnClickListener {
-            refreshStats()
+        composable("about") {
+            AboutScreen()
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SanadScaffold(
+    navController: androidx.navigation.NavController,
+    content: @Composable (androidx.compose.material3.ScaffoldScope) -> Unit
+) {
+    val colors = rememberSanadColors()
+    val context = LocalContext.current
+    val isTablet = context.resources.configuration.smallestScreenWidthDp >= 600
+    val isRtl = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
     
-    private fun observeEngineState() {
-        lifecycleScope.launch {
-            sanadManager?.addStatsListener(object : SanadManager.OnStatsListener {
-                override fun onStatsUpdate(stats: SanadManager.EngineStats) {
-                    runOnUiThread {
-                        updateStatsUI(stats)
-                    }
-                }
-                
-                override fun onCacheStatsUpdate(stats: SanadManager.CacheStats) {
-                    runOnUiThread {
-                        updateCacheStatsUI(stats)
-                    }
-                }
-            })
-        }
+    // Navigation state
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route ?: "dashboard"
+    
+    // Navigation items
+    val navItems = remember {
+        listOf(
+            NavItem("dashboard", "Dashboard", androidx.compose.material.icons.Icons.Filedownload, "Dashboard"),
+            NavItem("filter-lists", "Filter Lists", androidx.compose.material.icons.Icons.Filedownload, "Filter Lists"),
+            NavItem("query-log", "Query Log", androidx.compose.material.icons.Icons.Filedownload, "Query Log"),
+            NavItem("dns-settings", "DNS Settings", androidx.compose.material.icons.Icons.Filedownload, "DNS Settings"),
+            NavItem("parental-control", "Parental Control", androidx.compose.material.icons.Icons.Filedownload, "Parental Control"),
+            NavItem("custom-rules", "Custom Rules", androidx.compose.material.icons.Icons.Filedownload, "Custom Rules"),
+            NavItem("settings", "Settings", androidx.compose.material.icons.Icons.Filedownload, "Settings"),
+            NavItem("about", "About", androidx.compose.material.icons.Icons.Filedownload, "About"),
+        )
     }
     
-    private fun startEngine() {
-        lifecycleScope.launch {
-            val success = sanadManager?.start() ?: false
-            runOnUiThread {
-                if (success) {
-                    isRunning = true
-                    updateEngineUI()
-                    Snackbar.make(findViewById(android.R.id.content), "SANAD-DNS started", Snackbar.LENGTH_SHORT).show()
+    Scaffold(
+        topBar = {
+            if (!isTablet) {
+                TopAppBar(
+                    modifier = Modifier.fillMaxWidth(),
+                    title = {
+                        Text(
+                            text = navItems.find { it.route == currentRoute }?.label ?: "SANAD-DNS",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.textPrimary
+                        )
+                    },
+                    navigationIcon = {
+                        // Menu button for drawer (if implemented)
+                    },
+                    actions = {
+                        // Engine status indicator
+                        SanadStatusIndicator(
+                            state = com.sanad.dns.ui.components.IndicatorState.Active,
+                            size = com.sanad.dns.ui.components.IndicatorSize.Small,
+                            showPulse = true,
+                            label = "Running"
+                        )
+                    },
+                    colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                        containerColor = colors.surfaceSecondary,
+                        titleContentColor = colors.textPrimary,
+                        navigationIconContentColor = colors.textPrimary,
+                        actionIconContentColor = colors.textPrimary
+                    )
+                )
+            }
+        },
+        bottomBar = {
+            if (!isTablet) {
+                NavigationBar(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = colors.surfaceSecondary,
+                    contentColor = colors.textPrimary
+                ) {
+                    navItems.take(5).forEach { item ->
+                        NavigationBarItem(
+                            icon = { Icon(item.icon, contentDescription = null, tint = if (currentRoute == item.route) colors.brandPrimary else colors.textTertiary) },
+                            label = { Text(item.label, style = MaterialTheme.typography.labelSmall) },
+                            selected = currentRoute == item.route,
+                            onClick = { navController.navigate(item.route) { popUpTo(navController.graph.findStartDestination().id) { inclusive = true } } }
+                        )
+                    }
+                }
+            }
+        },
+        content = { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                if (isTablet) {
+                    Row(
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        // Navigation Rail
+                        NavigationRail(
+                            modifier = Modifier.fillMaxHeight(),
+                            containerColor = colors.surfaceSecondary,
+                            contentColor = colors.textPrimary
+                        ) {
+                            navItems.forEach { item ->
+                                NavigationRailItem(
+                                    icon = { Icon(item.icon, contentDescription = null, tint = if (currentRoute == item.route) colors.brandPrimary else colors.textTertiary) },
+                                    label = { Text(item.label, style = MaterialTheme.typography.labelSmall) },
+                                    selected = currentRoute == item.route,
+                                    onClick = { navController.navigate(item.route) { popUpTo(navController.graph.findStartDestination().id) { inclusive = true } } }
+                                )
+                            }
+                            
+                            // Divider
+                            androidx.compose.foundation.layout.Divider(
+                                color = colors.borderPrimary,
+                                thickness = 1.dp
+                            )
+                        }
+                        
+                        // Content
+                        content(padding)
+                    }
                 } else {
-                    Snackbar.make(findViewById(android.R.id.content), "Failed to start SANAD-DNS", Snackbar.LENGTH_LONG).show()
+                    content(padding)
                 }
             }
-        }
-    }
+        },
+        containerColor = colors.surfacePrimary
+    )
+}
+
+data class NavItem(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+    val description: String
+)
+
+@Composable
+fun SanadAppNavHost() {
+    val navController = rememberNavController()
+    val startDestination = "dashboard"
     
-    private fun stopEngine() {
-        lifecycleScope.launch {
-            sanadManager?.stop()
-            runOnUiThread {
-                isRunning = false
-                updateEngineUI()
-                Snackbar.make(findViewById(android.R.id.content), "SANAD-DNS stopped", Snackbar.LENGTH_SHORT).show()
+    SanadScaffold(navController) { padding ->
+        NavHost(navController, startDestination) {
+            composable("dashboard") {
+                DashboardScreen(viewModel = androidx.lifecycle.viewmodel.compose.viewModel())
+            }
+            composable("filter-lists") {
+                FilterListsScreen()
+            }
+            composable("query-log") {
+                QueryLogScreen()
+            }
+            composable("dns-settings") {
+                DnsSettingsScreen()
+            }
+            composable("parental-control") {
+                ParentalControlScreen()
+            }
+            composable("custom-rules") {
+                CustomRulesScreen()
+            }
+            composable("settings") {
+                SettingsScreen()
+            }
+            composable("about") {
+                AboutScreen()
             }
         }
-    }
-    
-    private fun toggleVpn() {
-        if (SanadVpnService.isVpnActive(this)) {
-            SanadVpnService.stopVpn(this)
-            Snackbar.make(findViewById(android.R.id.content), "VPN stopped", Snackbar.LENGTH_SHORT).show()
-        } else {
-            SanadVpnService.startVpn(this)
-        }
-    }
-    
-    private fun updateEngineUI() {
-        val statusChip = findViewById<com.google.android.material.chip.Chip>(R.id.status_chip)
-        val startStopBtn = findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_start_stop)
-        
-        if (isRunning) {
-            statusChip.text = getString(R.string.status_running)
-            statusChip.chipBackgroundColor = android.content.res.ColorStateList.valueOf(
-                getColor(R.color.status_running)
-            )
-            statusChip.setTextColor(getColor(R.color.on_success))
-            startStopBtn.text = getString(R.string.stop)
-            startStopBtn.setIconResource(R.drawable.ic_stop)
-        } else {
-            statusChip.text = getString(R.string.status_stopped)
-            statusChip.chipBackgroundColor = android.content.res.ColorStateList.valueOf(
-                getColor(R.color.status_stopped)
-            )
-            statusChip.setTextColor(getColor(R.color.on_error))
-            startStopBtn.text = getString(R.string.start)
-            startStopBtn.setIconResource(R.drawable.ic_play)
-        }
-        
-        // Update VPN button
-        val vpnBtn = findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_vpn)
-        val vpnActive = SanadVpnService.isVpnActive(this)
-        vpnBtn.text = if (vpnActive) "Stop VPN" else "Start VPN"
-        vpnBtn.setIconResource(if (vpnActive) R.drawable.ic_vpn_off else R.drawable.ic_vpn)
-    }
-    
-    private fun updateStatsUI(stats: SanadManager.EngineStats) {
-        runOnUiThread {
-            tv_total_queries.text = formatNumber(stats.totalQueries)
-            tv_blocked.text = formatNumber(stats.blocked)
-            tv_allowed.text = formatNumber(stats.allowed)
-        }
-    }
-    
-    private fun updateCacheStatsUI(stats: SanadManager.CacheStats) {
-        runOnUiThread {
-            tv_cache_hit_rate.text = String.format("%.1f%%", stats.hitRate * 100)
-        }
-    }
-    
-    private fun refreshStats() {
-        lifecycleScope.launch {
-            val stats = withContext(Dispatchers.IO) {
-                sanadManager?.getStats()
-            }
-            stats?.let { updateStatsUI(it) }
-            
-            val cacheStats = withContext(Dispatchers.IO) {
-                sanadManager?.getCacheStats()
-            }
-            cacheStats?.let { updateCacheStatsUI(it) }
-        }
-    }
-    
-    private fun formatNumber(num: Long): String {
-        return when {
-            num >= 1_000_000 -> String.format("%.1fM", num / 1_000_000.0)
-            num >= 1_000 -> String.format("%.1fK", num / 1_000.0)
-            else -> num.toString()
-        }
-    }
-    
-    override fun onCreateOptionsMenu(menu: Menu?): Boolean {
-        menuInflater.inflate(R.menu.menu_main, menu)
-        return true
-    }
-    
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_about -> {
-                startActivity(Intent(this, AboutActivity::class.java))
-                true
-            }
-            R.id.action_export_config -> {
-                exportConfig()
-                true
-            }
-            R.id.action_import_config -> {
-                importConfig()
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
-        }
-    }
-    
-    private fun exportConfig() {
-        // TODO: Implement config export
-        Snackbar.make(findViewById(android.R.id.content), "Export config - TODO", Snackbar.LENGTH_SHORT).show()
-    }
-    
-    private fun importConfig() {
-        // TODO: Implement config import
-        Snackbar.make(findViewById(android.R.id.content), "Import config - TODO", Snackbar.LENGTH_SHORT).show()
-    }
-    
-    override fun onResume() {
-        super.onResume()
-        refreshStats()
-        updateEngineUI()
-    }
-    
-    override fun onDestroy() {
-        super.onDestroy()
-        // Don't stop engine on destroy - let it run in background if needed
     }
 }
