@@ -16,11 +16,39 @@ endif()
 # Find JNI
 find_package(JNI REQUIRED)
 
-# Rust library path (built by cargo-ndk)
-# In CI, the inner repo is checked out at sanad-dns/, so crates/ is at ../../../../crates/
-# Locally, it's at ../../../crates/
-set(RUST_LIB_DIR ${CMAKE_SOURCE_DIR}/../../../../crates/sanad-android/target)
+# Rust library path - prioritize jniLibs (where CI copies the prebuilt .so files)
+# Fall back to cargo-ndk output path for local development
 set(RUST_LIB_NAME sanad_android)
+
+# Try jniLibs first (CI), then cargo-ndk output (local)
+set(JNI_LIBS_DIR ${CMAKE_SOURCE_DIR}/../jniLibs/${CMAKE_ANDROID_ARCH_ABI})
+set(RUST_LIB_JNI ${JNI_LIBS_DIR}/lib${RUST_LIB_NAME}.so)
+
+# Architecture-specific cargo-ndk paths
+if(CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
+    set(RUST_TARGET_DIR aarch64-linux-android)
+elseif(CMAKE_ANDROID_ARCH_ABI STREQUAL "armeabi-v7a")
+    set(RUST_TARGET_DIR armv7-linux-androideabi)
+elseif(CMAKE_ANDROID_ARCH_ABI STREQUAL "x86_64")
+    set(RUST_TARGET_DIR x86_64-linux-android)
+elseif(CMAKE_ANDROID_ARCH_ABI STREQUAL "x86")
+    set(RUST_TARGET_DIR i686-linux-android)
+else()
+    message(FATAL_ERROR "Unsupported ABI: ${CMAKE_ANDROID_ARCH_ABI}")
+endif()
+
+# Cargo-ndk path (local development)
+set(RUST_LIB_DIR_CARGO ${CMAKE_SOURCE_DIR}/../../../../crates/sanad-android/target)
+set(RUST_LIB_CARGO_RELEASE ${RUST_LIB_DIR_CARGO}/${RUST_TARGET_DIR}/release/lib${RUST_LIB_NAME}.so)
+
+# Use jniLibs if exists, otherwise cargo-ndk path
+if(EXISTS ${RUST_LIB_JNI})
+    set(RUST_LIB_RELEASE ${RUST_LIB_JNI})
+    message(STATUS "Using prebuilt library from jniLibs: ${RUST_LIB_JNI}")
+else()
+    set(RUST_LIB_RELEASE ${RUST_LIB_CARGO_RELEASE})
+    message(STATUS "Using cargo-ndk library: ${RUST_LIB_CARGO_RELEASE}")
+endif()
 
 # Architecture-specific library paths
 if(CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
