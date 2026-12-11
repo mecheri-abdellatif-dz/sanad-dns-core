@@ -212,8 +212,7 @@ impl DnsEngine {
             .unwrap_or_else(|| "0.0.0.0".to_string());
         let request_id = request.metadata.id;
         let request_recursion_desired = request.metadata.recursion_desired;
-        let request_queries: Vec<hickory_proto::op::Query> =
-            request.queries.to_vec();
+        let request_queries: Vec<hickory_proto::op::Query> = request.queries.to_vec();
 
         // Run pipeline
         let result = self.pipeline.run(request, context, policy).await?;

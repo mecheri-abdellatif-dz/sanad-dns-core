@@ -235,10 +235,10 @@ impl Drop for DotServer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-    use std::sync::Arc;
     use base64::engine::general_purpose::STANDARD as b64_engine;
     use base64::Engine;
+    use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+    use std::sync::Arc;
     use tokio_rustls::rustls::{Certificate, PrivateKey};
 
     const TEST_CERT_PEM: &str = r#"-----BEGIN CERTIFICATE-----
@@ -325,10 +325,7 @@ cK0elFaHPdUyXDK1LUcQWWk=
         let builder = builder.with_safe_defaults();
         let builder = builder.with_no_client_auth();
         let tls_config = builder
-            .with_single_cert(
-                vec![Certificate(cert_der)],
-                PrivateKey(key_der),
-            )
+            .with_single_cert(vec![Certificate(cert_der)], PrivateKey(key_der))
             .unwrap();
 
         let config = DotServerConfig {

@@ -3,7 +3,14 @@
 //! Provides Java/Kotlin interface to the SANAD-DNS core engine.
 //! This crate is compiled as a cdylib for Android JNI access.
 
-#![allow(deprecated, unused_variables, unused_mut, dead_code, unsafe_op_in_unsafe_fn, static_mut_refs)]
+#![allow(
+    deprecated,
+    unused_variables,
+    unused_mut,
+    dead_code,
+    unsafe_op_in_unsafe_fn,
+    static_mut_refs
+)]
 
 use jni::errors::{ErrorPolicy, Result as JniResult};
 use jni::objects::{JByteArray, JClass, JObject, JObjectArray, JString};
@@ -13,8 +20,8 @@ use std::sync::Arc;
 use tokio::runtime::Runtime;
 use tracing::{debug, error, info};
 
-use dns_engine::{DnsProtocol, QueryContext, SanadDnsEngine};
 use diagnostic_engine::{SystemStatus, ToolResult};
+use dns_engine::{DnsProtocol, QueryContext, SanadDnsEngine};
 use hickory_proto::{op::Message as ProtoMessage, rr::RecordType};
 use query_logger::query::QueryLogParams;
 

@@ -96,7 +96,7 @@ pub async fn update_config(
 /// Reload config from file
 pub async fn reload_config(State(state): State<ApiState>) -> ResponseJson<ApiResponse<()>> {
     let _config_path = state.config.read().await.dns.listen_address.clone(); // placeholder
-                                                                            // In real implementation, would reload from config file
+                                                                             // In real implementation, would reload from config file
     ResponseJson(ApiResponse::ok(()))
 }
 

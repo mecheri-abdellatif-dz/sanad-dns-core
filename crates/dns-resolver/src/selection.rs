@@ -252,18 +252,16 @@ impl FastestQueryExecutor {
     ) -> Result<Message, Vec<anyhow::Error>> {
         let futures: Vec<FutureResult<'a>> = clients
             .iter()
-            .map(
-                |c| -> FutureResult<'a> {
-                    let start = Instant::now();
-                    let client = (*c).clone();
-                    let req = request.clone();
-                    Box::pin(async move {
-                        let result = client.client.query(&req).await;
-                        let latency = start.elapsed().as_millis() as u64;
-                        (result, latency, client)
-                    })
-                },
-            )
+            .map(|c| -> FutureResult<'a> {
+                let start = Instant::now();
+                let client = (*c).clone();
+                let req = request.clone();
+                Box::pin(async move {
+                    let result = client.client.query(&req).await;
+                    let latency = start.elapsed().as_millis() as u64;
+                    (result, latency, client)
+                })
+            })
             .collect();
 
         // Wait for all and find fastest successful

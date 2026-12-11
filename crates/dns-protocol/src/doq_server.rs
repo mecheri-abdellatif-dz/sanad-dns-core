@@ -245,11 +245,11 @@ impl Drop for DoqServer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-    use std::sync::Arc;
     use base64::engine::general_purpose::STANDARD as b64_engine;
     use base64::Engine;
     use rustls_pki_types::{CertificateDer, PrivateKeyDer};
+    use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+    use std::sync::Arc;
 
     const TEST_CERT_PEM: &str = r#"-----BEGIN CERTIFICATE-----
 MIIDCTCCAfGgAwIBAgIUYYpfvAaxVJs2S87Y0D9B38FwlpQwDQYJKoZIhvcNAQEL
