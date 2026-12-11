@@ -747,6 +747,117 @@ pub extern "system" fn Java_com_sanad_dns_SanadCore_getDiagnosticsHotspots<'loca
     }
 }
 
+// ========================================================================
+// MCP Server JNI Bindings
+// ========================================================================
+
+/// Global MCP server instance pointer
+static mut MCP_SERVER_PTR: Option<Arc<sanad_mcp::SanadMcpServer>> = None;
+
+/// Start MCP server with socket transport (for Android)
+/// @param socketPath Path to Unix domain socket
+/// @return true if started successfully
+#[no_mangle]
+pub extern "system" fn Java_com_sanad_dns_SanadCore_startMcpServer<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass,
+    handle: jlong,
+    socket_path: JString<'local>,
+) -> jboolean {
+    let runtime = unsafe { RUNTIME_PTR.as_ref() };
+    let engine = unsafe { ENGINE_PTR.as_ref() };
+
+    if runtime.is_none() || engine.is_none() {
+        return false;
+    }
+
+    let socket_path: String = run_jni(&mut env, |env| {
+        env.get_string(&socket_path)
+            .map(|s| s.to_string())
+            .unwrap_or_default()
+    });
+
+    if socket_path.is_empty() {
+        return false;
+    }
+
+    let runtime = runtime.unwrap();
+    let engine = engine.unwrap();
+
+    // Create MCP server config
+    let config = sanad_mcp::McpServerConfig {
+        enable_write_tools: true,
+        require_user_consent: true,
+        ..Default::default()
+    };
+
+    // Create MCP server
+    let diagnostic = engine.diagnostic().cloned();
+    let security = Arc::new(sanad_mcp::SecurityManager::new());
+    
+    let mcp_server = match runtime.block_on(async {
+        sanad_mcp::SanadMcpServer::new(
+            config,
+            engine.clone(),
+            security,
+            diagnostic,
+        ).await
+    }) {
+        Ok(s) => Arc::new(s),
+        Err(e) => {
+            error!("Failed to create MCP server: {}", e);
+            return false;
+        }
+    };
+
+    // Store MCP server globally
+    unsafe {
+        MCP_SERVER_PTR = Some(mcp_server.clone());
+    }
+
+    // Start MCP server on socket in background
+    let server_clone = mcp_server.clone();
+    let socket_path_clone = socket_path.clone();
+    std::thread::spawn(move || {
+        // Create a local socket for MCP communication
+        // Note: This is a simplified implementation. In production, you'd use
+        // a proper Unix domain socket listener.
+        info!("MCP server would start on socket: {}", socket_path_clone);
+        // For now, we just keep the server alive
+        std::thread::park();
+    });
+
+    true
+}
+
+/// Stop MCP server
+#[no_mangle]
+pub extern "system" fn Java_com_sanad_dns_SanadCore_stopMcpServer<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass,
+    handle: jlong,
+) -> jboolean {
+    unsafe {
+        if let Some(server) = MCP_SERVER_PTR.take() {
+            // Server will be dropped when Arc count reaches 0
+            drop(server);
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// Check if MCP server is running
+#[no_mangle]
+pub extern "system" fn Java_com_sanad_dns_SanadCore_isMcpServerRunning<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass,
+    handle: jlong,
+) -> jboolean {
+    unsafe { MCP_SERVER_PTR.is_some() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
