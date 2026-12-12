@@ -1,6 +1,6 @@
 name: CI
 
-# Build fix retry: android/build.gradle repositories removed
+# Build fix retry: added JitPack repository for MPAndroidChart
 
 on:
   push:
