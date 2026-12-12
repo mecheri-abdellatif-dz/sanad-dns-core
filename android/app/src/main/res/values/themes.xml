@@ -89,4 +89,8 @@
         <item name="colorOnPrimary">@color/on_primary</item>
         <item name="bottomSheetStyle">@style/Widget.SANADDNS.BottomSheet.Modal</item>
     </style>
+
+    <style name="Theme.SANADDNS.AppBarOverlay" parent="ThemeOverlay.Material3.ActionBar">
+        <item name="android:colorBackground">@color/background</item>
+    </style>
 </resources>
