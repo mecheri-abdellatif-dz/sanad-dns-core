@@ -33,25 +33,25 @@
         <SwitchPreferenceCompat
             app:key="block_gaming"
             app:title="Block Gaming"
-            app:summary "Block gaming platforms and stores"
+            app:summary="Block gaming platforms and stores"
             app:defaultValue="false" />
         
         <SwitchPreferenceCompat
             app:key="block_streaming"
             app:title="Block Streaming"
-            app:summary "Block video/music streaming services"
+            app:summary="Block video/music streaming services"
             app:defaultValue="false" />
         
         <SwitchPreferenceCompat
             app:key="block_gambling"
             app:title="Block Gambling"
-            app:summary "Block gambling and betting sites"
+            app:summary="Block gambling and betting sites"
             app:defaultValue="true" />
         
         <SwitchPreferenceCompat
             app:key="block_adult"
             app:title="Block Adult Content"
-            app:summary "Block pornographic and adult sites"
+            app:summary="Block pornographic and adult sites"
             app:defaultValue="true" />
     </PreferenceCategory>
 
@@ -59,12 +59,12 @@
         <Preference
             app:key="schedule_bedtime"
             app:title="Bedtime Schedule"
-            app:summary "Set time when stricter filtering applies" />
+            app:summary="Set time when stricter filtering applies" />
         
         <Preference
             app:key="schedule_school"
             app:title="School Hours"
-            app:summary "Set school hours with custom filtering" />
+            app:summary="Set school hours with custom filtering" />
     </PreferenceCategory>
 
 </PreferenceScreen>
