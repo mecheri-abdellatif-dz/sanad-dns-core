@@ -22,7 +22,7 @@ android {
             cmake {
                 cppFlags "-std=c++17 -frtti -fexceptions"
                 arguments "-DANDROID_STL=c++_shared"
-                targets "sanad_android"
+                targets "sanad_jni_bridge"
             }
         }
 
@@ -116,6 +116,7 @@ android {
 dependencies {
     // Android Core
     implementation 'androidx.core:core-ktx:1.12.0'
+    implementation 'com.google.android.material:material:1.11.0'
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'androidx.activity:activity-compose:1.8.2'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.7.0'
@@ -159,6 +160,7 @@ dependencies {
 
     // DataStore (Preferences)
     implementation 'androidx.datastore:datastore-preferences:1.0.0'
+    implementation 'androidx.preference:preference-ktx:1.2.1'
 
     // Network
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
