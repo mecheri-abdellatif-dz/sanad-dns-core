@@ -346,7 +346,7 @@ jobs:
 
       - name: Build Debug APK
         working-directory: android
-        run: bash ./gradlew assembleDebug --no-daemon --stacktrace
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Verify Debug APK
         run: |
