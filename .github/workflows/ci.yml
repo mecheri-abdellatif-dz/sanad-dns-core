@@ -1,6 +1,6 @@
 name: CI
 
-# Build fix retry: fixed strings.xml XML syntax error
+# Build fix retry: fixed strings.xml Java reserved keyword 'import'
 
 on:
   push:
