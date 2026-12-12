@@ -55,7 +55,7 @@
     <string name="custom_rules">Custom Rules</string>
     <string name="parental_control">Parental Control</string>
     <string name="safe_search">Safe Search</string>
-    <string name "safe_search_summary">Enforce safe search on supported engines</string>
+    <string name="safe_search_summary">Enforce safe search on supported engines</string>
     <string name="blocked_services">Blocked Services</string>
     
     <!-- Filter Lists -->
