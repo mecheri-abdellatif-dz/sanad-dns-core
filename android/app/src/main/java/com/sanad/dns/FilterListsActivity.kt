@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.MenuItem
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -11,11 +12,14 @@ import kotlinx.coroutines.withContext
 
 class FilterListsActivity : AppCompatActivity() {
     
+    private lateinit var binding: com.sanad.dns.databinding.ActivityFilterListsBinding
+    
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_filter_lists)
+        binding = com.sanad.dns.databinding.ActivityFilterListsBinding.inflate(layoutInflater)
+        setContentView(binding.root)
         
-        setSupportActionBar(findViewById(R.id.toolbar))
+        setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = getString(R.string.filter_lists)
         
@@ -24,12 +28,12 @@ class FilterListsActivity : AppCompatActivity() {
     }
     
     private fun setupUI() {
-        btn_add_filter_list.setOnClickListener {
+        binding.btnAddFilterList.setOnClickListener {
             showAddFilterListDialog()
         }
         
-        rv_filter_lists.layoutManager = LinearLayoutManager(this)
-        // rv_filter_lists.adapter = FilterListAdapter(...)
+        binding.rvFilterLists.layoutManager = LinearLayoutManager(this)
+        // binding.rvFilterLists.adapter = FilterListAdapter(...)
     }
     
     private fun loadFilterLists() {
