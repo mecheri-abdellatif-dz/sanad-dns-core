@@ -4,13 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ProcessLifecycleOwner
-import com.sanad.dns.di.AppModule
-import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import timber.log.Timber
 
-@HiltAndroidApp
 class SanadApplication : Application() {
     
     override fun onCreate() {
