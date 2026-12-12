@@ -36,17 +36,26 @@ class SanadVpnService : VpnService() {
         const val DOT_PORT = 853
         const val DOQ_PORT = 853
         
+        @Volatile
+        private var _isVpnActive = false
+        
+        fun isVpnActive(context: Context): Boolean {
+            return _isVpnActive
+        }
+        
         fun startVpn(context: Context) {
             val intent = VpnService.prepare(context)
             if (intent != null) {
                 // Need user permission
                 context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } else {
+                _isVpnActive = true
                 context.startService(Intent(context, SanadVpnService::class.java))
             }
         }
         
         fun stopVpn(context: Context) {
+            _isVpnActive = false
             context.stopService(Intent(context, SanadVpnService::class.java))
         }
     }
@@ -154,7 +163,7 @@ class SanadVpnService : VpnService() {
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
-        scope.cancel()
+        scope.coroutineContext.cancel()
         vpnInterface?.close()
         vpnInterface = null
         Log.i(TAG, "VPN service destroyed")
