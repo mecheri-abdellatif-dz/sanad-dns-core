@@ -13,9 +13,3 @@ ext {
     coroutinesVersion = '1.7.3'
     roomVersion = '2.6.1'
 }
-
-repositories {
-    google()
-    mavenCentral()
-    gradlePluginPortal()
-}
