@@ -29,6 +29,7 @@ management-api = { path = "../management-api" }
 policy-engine = { path = "../policy-engine" }
 query-logger = { path = "../query-logger" }
 diagnostic-engine = { path = "../diagnostic-engine" }
+sanad-mcp = { path = "../sanad-mcp" }
 
 [profile.release]
 lto = true
