@@ -19,7 +19,7 @@
     <string name="filter">Filter</string>
     <string name="clear">Clear</string>
     <string name="export">Export</string>
-    <string name="import">Import</string>
+    <string name="import_action">Import</string>
     
     <!-- Dashboard -->
     <string name="dashboard_title">Dashboard</string>
