@@ -112,7 +112,7 @@ class DnsBackgroundService : Service() {
     
     override fun onDestroy() {
         super.onDestroy()
-        scope.cancel()
+        scope.coroutineContext.cancel()
         sanadManager?.stop()
         Log.i(TAG, "Background service destroyed")
     }
