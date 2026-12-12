@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.MenuItem
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -11,11 +12,14 @@ import kotlinx.coroutines.withContext
 
 class CustomRulesActivity : AppCompatActivity() {
     
+    private lateinit var binding: com.sanad.dns.databinding.ActivityCustomRulesBinding
+    
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_custom_rules)
+        binding = com.sanad.dns.databinding.ActivityCustomRulesBinding.inflate(layoutInflater)
+        setContentView(binding.root)
         
-        setSupportActionBar(findViewById(R.id.toolbar))
+        setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = getString(R.string.custom_rules)
         
@@ -24,12 +28,12 @@ class CustomRulesActivity : AppCompatActivity() {
     }
     
     private fun setupUI() {
-        btn_add_rule.setOnClickListener {
+        binding.btnAddRule.setOnClickListener {
             showAddRuleDialog()
         }
         
-        rv_custom_rules.layoutManager = LinearLayoutManager(this)
-        // rv_custom_rules.adapter = CustomRuleAdapter(...)
+        binding.rvCustomRules.layoutManager = LinearLayoutManager(this)
+        // binding.rvCustomRules.adapter = CustomRuleAdapter(...)
     }
     
     private fun loadCustomRules() {
