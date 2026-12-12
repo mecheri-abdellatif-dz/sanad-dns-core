@@ -1,6 +1,6 @@
 name: CI
 
-# Build fix retry: ViewBinding, SanadCore JNI wrapper, all Kotlin fixes
+# Build fix: dimens.xml ms->integer, manifest fixes
 
 on:
   push:
