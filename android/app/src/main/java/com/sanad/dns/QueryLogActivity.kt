@@ -5,6 +5,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -12,11 +13,14 @@ import kotlinx.coroutines.withContext
 
 class QueryLogActivity : AppCompatActivity() {
     
+    private lateinit var binding: com.sanad.dns.databinding.ActivityQueryLogBinding
+    
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_query_log)
+        binding = com.sanad.dns.databinding.ActivityQueryLogBinding.inflate(layoutInflater)
+        setContentView(binding.root)
         
-        setSupportActionBar(findViewById(R.id.toolbar))
+        setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = getString(R.string.query_log)
         
@@ -25,14 +29,14 @@ class QueryLogActivity : AppCompatActivity() {
     }
     
     private fun setupUI() {
-        rv_query_log.layoutManager = LinearLayoutManager(this)
-        // rv_query_log.adapter = QueryLogAdapter(...)
+        binding.rvQueryLog.layoutManager = LinearLayoutManager(this)
+        // binding.rvQueryLog.adapter = QueryLogAdapter(...)
         
-        btn_refresh.setOnClickListener {
+        binding.btnRefresh.setOnClickListener {
             loadQueryLog()
         }
         
-        btn_export_csv.setOnClickListener {
+        binding.btnExportCsv.setOnClickListener {
             exportCsv()
         }
     }
