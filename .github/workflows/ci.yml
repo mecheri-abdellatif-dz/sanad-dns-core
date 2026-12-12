@@ -1,6 +1,6 @@
 name: CI
 
-# Build fix retry: fixed strings.xml Java reserved keyword 'import'
+# Build fix retry: ViewBinding, SanadCore JNI wrapper, all Kotlin fixes
 
 on:
   push:
