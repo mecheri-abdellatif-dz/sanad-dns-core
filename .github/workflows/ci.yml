@@ -204,7 +204,6 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-    continue-on-error: true
 
     env:
       ANDROID_NDK_VERSION: 26.1.10909125
@@ -240,11 +239,19 @@ jobs:
             "ndk;${{ env.ANDROID_NDK_VERSION }}" \
             "cmake;3.22.1"
           
+          # Export the SDK/NDK explicitly for Cargo and Gradle on every later step.
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+
           # Verify installations
           echo "ANDROID_HOME=$ANDROID_HOME"
-          ls -la $ANDROID_HOME/platforms/
-          ls -la $ANDROID_HOME/ndk/
-          ls -la $ANDROID_HOME/build-tools/
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+          test -x "$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          ls -la "$ANDROID_HOME/platforms/"
+          ls -la "$ANDROID_HOME/ndk/"
+          ls -la "$ANDROID_HOME/build-tools/"
 
       # ===== Setup Rust =====
       - name: Setup Rust toolchain
@@ -269,59 +276,51 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-android-
 
-      # ===== Install cargo-ndk =====
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
-
-      # ===== Build Rust library for all Android ABIs =====
-      - name: Build Rust library (arm64-v8a)
-        working-directory: crates/sanad-android
+      # ===== Build Rust libraries with the NDK LLVM toolchain =====
+      - name: Build Rust libraries for all Android ABIs
         run: |
-          cargo ndk \
-            --target aarch64-linux-android \
-            --platform 24 \
-            --release
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -d "$NDK_BIN"
 
-      - name: Build Rust library (armeabi-v7a)
-        working-directory: crates/sanad-android
-        run: |
-          cargo ndk \
-            --target armv7-linux-androideabi \
-            --platform 24 \
-            --release
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android24-clang"
+          export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android24-clang"
+          export CXX_aarch64_linux_android="$NDK_BIN/aarch64-linux-android24-clang++"
+          export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
+          cargo build --target aarch64-linux-android --release -p sanad-android
 
-      - name: Build Rust library (x86_64)
-        working-directory: crates/sanad-android
-        run: |
-          cargo ndk \
-            --target x86_64-linux-android \
-            --platform 24 \
-            --release
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$NDK_BIN/armv7a-linux-androideabi24-clang"
+          export CC_armv7_linux_androideabi="$NDK_BIN/armv7a-linux-androideabi24-clang"
+          export CXX_armv7_linux_androideabi="$NDK_BIN/armv7a-linux-androideabi24-clang++"
+          export AR_armv7_linux_androideabi="$NDK_BIN/llvm-ar"
+          cargo build --target armv7-linux-androideabi --release -p sanad-android
 
-      - name: Build Rust library (x86)
-        working-directory: crates/sanad-android
-        run: |
-          cargo ndk \
-            --target i686-linux-android \
-            --platform 24 \
-            --release
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$NDK_BIN/x86_64-linux-android24-clang"
+          export CC_x86_64_linux_android="$NDK_BIN/x86_64-linux-android24-clang"
+          export CXX_x86_64_linux_android="$NDK_BIN/x86_64-linux-android24-clang++"
+          export AR_x86_64_linux_android="$NDK_BIN/llvm-ar"
+          cargo build --target x86_64-linux-android --release -p sanad-android
+
+          export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$NDK_BIN/i686-linux-android24-clang"
+          export CC_i686_linux_android="$NDK_BIN/i686-linux-android24-clang"
+          export CXX_i686_linux_android="$NDK_BIN/i686-linux-android24-clang++"
+          export AR_i686_linux_android="$NDK_BIN/llvm-ar"
+          cargo build --target i686-linux-android --release -p sanad-android
 
       # ===== Copy .so files to jniLibs =====
       - name: Copy native libraries to jniLibs
-        working-directory: crates/sanad-android
         run: |
-          mkdir -p ../../android/app/src/main/jniLibs/arm64-v8a
-          mkdir -p ../../android/app/src/main/jniLibs/armeabi-v7a
-          mkdir -p ../../android/app/src/main/jniLibs/x86_64
-          mkdir -p ../../android/app/src/main/jniLibs/x86
-          
-          cp target/aarch64-linux-android/release/libsanad_android.so ../../android/app/src/main/jniLibs/arm64-v8a/
-          cp target/armv7-linux-androideabi/release/libsanad_android.so ../../android/app/src/main/jniLibs/armeabi-v7a/
-          cp target/x86_64-linux-android/release/libsanad_android.so ../../android/app/src/main/jniLibs/x86_64/
-          cp target/i686-linux-android/release/libsanad_android.so ../../android/app/src/main/jniLibs/x86/
-          
-          # Verify
-          ls -la ../../android/app/src/main/jniLibs/*/
+          mkdir -p android/app/src/main/jniLibs/{arm64-v8a,armeabi-v7a,x86_64,x86}
+
+          cp target/aarch64-linux-android/release/libsanad_android.so android/app/src/main/jniLibs/arm64-v8a/
+          cp target/armv7-linux-androideabi/release/libsanad_android.so android/app/src/main/jniLibs/armeabi-v7a/
+          cp target/x86_64-linux-android/release/libsanad_android.so android/app/src/main/jniLibs/x86_64/
+          cp target/i686-linux-android/release/libsanad_android.so android/app/src/main/jniLibs/x86/
+
+          # Fail here if any ABI did not produce a native library.
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            test -s "android/app/src/main/jniLibs/$abi/libsanad_android.so"
+          done
+          ls -la android/app/src/main/jniLibs/*/
 
       # ===== Build Android APK (uses gradle wrapper) =====
       - name: Setup Gradle
@@ -329,27 +328,35 @@ jobs:
         with:
           gradle-version: 8.4
 
+      - name: Create temporary CI signing key
+        run: |
+          keytool -genkeypair -v \
+            -keystore android/app/debug.keystore \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=SANAD-DNS CI, OU=Development, O=SANAD-DNS, C=DZ"
+
       - name: Build Debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Build Release APK (unsigned)
-        working-directory: android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+      - name: Verify Debug APK
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS_VERSION/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS_VERSION/aapt" dump badging "$APK"
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            unzip -l "$APK" | grep -q "lib/$abi/libsanad_android.so"
+          done
 
-      # ===== Upload Artifacts =====
+      # ===== Upload Artifact =====
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: sanad-dns-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 30
-
-      - name: Upload Release APK (unsigned)
-        uses: actions/upload-artifact@v4
-        with:
-          name: sanad-dns-release-apk-unsigned
-          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
           retention-days: 30
 
       # ===== Create Release (on tag push) =====
@@ -357,9 +364,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            android/app/build/outputs/apk/debug/app-debug.apk
-            android/app/build/outputs/apk/release/app-release-unsigned.apk
+          files: android/app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
