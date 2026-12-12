@@ -169,10 +169,10 @@ dependencies {
     // Coil for images
     implementation 'io.coil-kt:coil-compose:2.5.0'
 
-    // Accompanist
-    implementation 'com.google.accompanist:accompanist-permissions:0.32.0'
-    implementation 'com.google.accompanist:accompanist-insets:0.32.0'
-    implementation 'com.google.accompanist:accompanist-systemuicontroller:0.32.0'
+    // Permissions - built into activity-compose (rememberPermissionState, rememberMultiplePermissionsState)
+    // Insets - built into compose-foundation (WindowInsets, WindowInsetsCompat)
+    // System UI Controller - use AndroidX Core + Compose UI (WindowCompat, WindowInsetsControllerCompat)
+    // Accompanist libraries deprecated and merged into AndroidX
 
     // Charts
     implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0'
