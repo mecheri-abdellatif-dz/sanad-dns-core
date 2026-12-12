@@ -30,7 +30,6 @@ dns-cache = { path = "../dns-cache" }
 filter-index = { path = "../filter-index" }
 policy-engine = { path = "../policy-engine" }
 query-logger = { path = "../query-logger" }
-sanad-android = { path = "../sanad-android" }
 diagnostic-engine = { path = "../diagnostic-engine" }
 
 [profile.release]
