@@ -7,6 +7,9 @@
     <string name="error">Error</string>
     <string name="retry">Retry</string>
     <string name="ok">OK</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="quick_actions">Quick Actions</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>
     <string name="delete">Delete</string>
@@ -94,7 +97,6 @@
     <string name="blocked">Blocked</string>
     <string name="allowed">Allowed</string>
     <string name="cached">Cached</string>
-    <string name="error">Error</string>
     
     <!-- Stats -->
     <string name="statistics">Statistics</string>
