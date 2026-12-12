@@ -348,7 +348,18 @@ jobs:
 
       - name: Build Debug APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          for i in 1 2 3; do
+            echo "Gradle build attempt $i"
+            if gradle assembleDebug --no-daemon --stacktrace; then
+              echo "Gradle build succeeded on attempt $i"
+              exit 0
+            fi
+            echo "Gradle build failed on attempt $i, retrying in 30s..."
+            sleep 30
+          done
+          echo "Gradle build failed after 3 attempts"
+          exit 1
 
       - name: Verify Debug APK
         run: |
