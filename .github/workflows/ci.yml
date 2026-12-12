@@ -1,6 +1,6 @@
 name: CI
 
-# Build fix retry: removed deprecated Accompanist deps, use AndroidX
+# Build fix retry: fixed strings.xml XML syntax error
 
 on:
   push:
