@@ -793,15 +793,10 @@ pub extern "system" fn Java_com_sanad_dns_SanadCore_startMcpServer<'local>(
 
     // Create MCP server
     let diagnostic = engine.diagnostic().cloned();
-    let security = Arc::new(sanad_mcp::SecurityManager::new());
-    
+    let security = Arc::new(sanad_mcp::security::SecurityManager::new());
+
     let mcp_server = match runtime.block_on(async {
-        sanad_mcp::SanadMcpServer::new(
-            config,
-            engine.clone(),
-            security,
-            diagnostic,
-        ).await
+        sanad_mcp::SanadMcpServer::new(config, engine.clone(), security, diagnostic).await
     }) {
         Ok(s) => Arc::new(s),
         Err(e) => {
