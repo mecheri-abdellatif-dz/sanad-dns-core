@@ -96,7 +96,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
     /**
      * Process DNS query (for VPN integration)
      */
-    suspend fun processQuery(queryBytes: ByteArray, clientIp: String, protocol: Int): ByteArray {
+    suspend fun processQuery(queryBytes: ByteArray, clientIp: String, protocol: Int): ByteArray? {
         return withContext(Dispatchers.IO) {
             sanadCore.processQuery(queryBytes, clientIp, protocol)
         }
@@ -198,7 +198,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
     /**
      * Export query log as CSV
      */
-    suspend fun exportQueryLogCsv(limit: Int = 1000, offset: Int = 0): String {
+    suspend fun exportQueryLogCsv(limit: Int = 1000, offset: Int = 0): String? {
         return withContext(Dispatchers.IO) {
             sanadCore.exportQueryLogCsv(limit, offset)
         }
@@ -325,7 +325,7 @@ class SanadManager(private val context: Context) : LifecycleObserver {
     fun onDestroy() {
         stop()
         ProcessLifecycleOwner.get().lifecycle.removeObserver(this)
-        backgroundScope.cancel()
+        backgroundScope.coroutineContext.cancel()
     }
     
     // Data classes
