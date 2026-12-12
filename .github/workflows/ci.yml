@@ -1,6 +1,6 @@
 name: CI
 
-# Build fix retry: added JitPack repository for MPAndroidChart
+# Build fix retry: removed deprecated Accompanist deps, use AndroidX
 
 on:
   push:
